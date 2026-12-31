@@ -4,14 +4,14 @@ Baixa vídeos do YouTube e do Instagram (inteiros ou só um trecho) e faz cortes
 
 - **Baixar:** cole o link, escolha o trecho, o formato e a qualidade.
 - **Editar:** dividir, inserir um vídeo ou foto no meio, cobrir a imagem mantendo a fala, velocidade, volume, enquadramento, textos, música que abaixa com a voz, tirar silêncios, dividir em partes, formatos 9:16, 1:1, 4:5 e 16:9.
-- **Legendas:** Whisper palavra por palavra, com cinco estilos. No aplicativo roda no próprio aparelho; no site vai pela nuvem por padrão (só o som é enviado) ou fica só no aparelho, se a pessoa preferir. Dá para corrigir o texto, cortar o vídeo pela frase e salvar em `.srt`.
+- **Legendas:** Whisper palavra por palavra, com cinco estilos. Vai pela nuvem por padrão (só o som é enviado) ou fica só no aparelho, se a pessoa preferir. Dá para corrigir o texto, cortar o vídeo pela frase e salvar em `.srt`.
 
 ## Onde cada coisa roda
 
 | | Aplicativo | Site |
 |---|---|---|
 | Edição e exportação | FFmpeg nativo | FFmpeg em WebAssembly, mais lento |
-| Legendas | whisper.cpp | Workers AI (Whisper Large v3 Turbo) ou transformers.js |
+| Legendas | Workers AI (Whisper Large v3 Turbo) ou whisper.cpp | Workers AI ou transformers.js |
 | Baixar por link | yt-dlp no celular | precisa do servidor em `api/` |
 
 O YouTube costuma bloquear servidores em nuvem. Por isso o download pelo site pode falhar em vídeos que o aplicativo baixa normalmente.

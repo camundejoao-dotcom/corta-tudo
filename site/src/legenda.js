@@ -1,7 +1,8 @@
 // Legendas com o Whisper Large v3 Turbo da Cloudflare. Recebe um pedaço de áudio em base64 e devolve as palavras com o tempo.
 // Nada do áudio nem do texto é guardado ou registrado: só quantos segundos cada pessoa usou no dia, sob um código que muda todo dia.
 const MODELO = '@cf/openai/whisper-large-v3-turbo';
-const ORIGENS = [/^https:\/\/([\w-]+-)?corta-tudo\.lancealance\.workers\.dev$/, /^http:\/\/localhost:\d+$/];
+/* 'null' e 'file://' são as páginas embutidas no aplicativo Android */
+const ORIGENS = [/^(null|file:\/\/)$/, /^https:\/\/([\w-]+-)?corta-tudo\.lancealance\.workers\.dev$/, /^http:\/\/localhost:\d+$/];
 const PEDACO = 90, PESSOA = 60 * 60, TODOS = 200 * 60; // segundos: por envio, por pessoa no dia e no total do dia (o plano grátis dá uns 214 minutos)
 const LINGUAS = ['pt', 'en', 'es', 'fr', 'it', 'de', 'ja'];
 
@@ -9,7 +10,7 @@ export async function legenda(req, env) {
   const o = req.headers.get('Origin') || '', H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' };
   const diz = (status, x) => new Response(JSON.stringify(x), { status, headers: H });
   if (!ORIGENS.some(r => r.test(o))) return diz(403, { erro: 'origem' });
-  H['Access-Control-Allow-Origin'] = o;
+  H['Access-Control-Allow-Origin'] = /^https?:/.test(o) ? o : '*';
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...H, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '86400' } });
   if (req.method !== 'POST') return diz(405, { erro: 'método' });
   if (+(req.headers.get('Content-Length') || 0) > 9e5) return diz(413, { erro: 'grande' });

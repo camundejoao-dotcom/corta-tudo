@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0c1512"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f3d33"><meta name="referrer" content="no-referrer">
 <title>Corta Tudo</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icone.svg"><link rel="stylesheet" href="app.css">
 </head><body>
 <div id="home">
-  <header><img src="icone.svg" alt="" width="40" height="40"><b>Corta Tudo</b><button id="bAjustes" class="ol">Ajustes</button></header>
   <div id="nova" role="status" hidden></div>
-  <main id="tBaixar"></main><main id="tEditar" hidden></main>
-  <nav role="tablist"><button data-t="Baixar" role="tab" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg>Baixar</button><button data-t="Editar" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.8L20 17M8.5 16.2L20 7"/></svg>Editar</button></nav>
+  <header id="cab"><button id="bIni" class="rd" aria-label="Voltar ao início"></button><b>Baixar por link</b><button id="bAjustes" class="ol" aria-label="Ajustes"></button></header>
+  <main id="tEditar" class="ini"></main><main id="tBaixar" hidden></main>
+  <div id="pil"></div>
 </div>
 <div id="ed" hidden></div>
 <div id="sheet" hidden></div><div id="toast" role="status"></div>

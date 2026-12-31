@@ -8,13 +8,13 @@
   window.openEditor = async q => {
     p = q; t = 0; sel = null; undo = []; redo = []; play = false; pausePrev(); $('#home').hidden = true; ed.hidden = false; build();
     for (const id in p.src) { try { p.src[id]._u = await B.call('url', { path: p.src[id].path }); } catch (e) { toast('O arquivo “' + p.src[id].name + '” não está mais no aparelho.', 6000); } }
-    layout(); draw(); seek(0); Object.keys(p.src).forEach(thumbs);
+    layout(); draw(); seek(0); await Promise.all(Object.keys(p.src).map(thumbs)); capa(q);
   };
   window.leaveEditor = () => { if (ed.hidden) return; stop(); closeSheet(); save(true); [...lay, ovl].forEach(l => { l.v.removeAttribute('src'); l.v.load(); }); mus.pause(); ed.hidden = true; $('#home').hidden = false; tab('Editar'); };
   const clean = () => JSON.parse(JSON.stringify(p, (k, v) => k[0] === '_' ? undefined : v));
   function save(now) { clearTimeout(saveT); const f = () => { p.at = Date.now(); B.call('saveProject', clean()).catch(e => toast('Não salvou: ' + e.message)); }; now ? f() : saveT = setTimeout(f, 800); }
   function snap() { undo.push(JSON.stringify(clean())); if (undo.length > 30) undo.shift(); redo = []; }
-  function restore(s) { const u = {}; for (const k in p.src) u[k] = p.src[k]; p = JSON.parse(s); for (const k in p.src) if (u[k]) { p.src[k]._u = u[k]._u; p.src[k]._th = u[k]._th; p.src[k]._wv = u[k]._wv; } sel = null; closeSheet(); layout(); after(); }
+  function restore(s) { const u = {}; for (const k in p.src) u[k] = p.src[k]; const th = p.thumb; p = JSON.parse(s); p.thumb = th; for (const k in p.src) if (u[k]) { p.src[k]._u = u[k]._u; p.src[k]._th = u[k]._th; p.src[k]._wv = u[k]._wv; } sel = null; closeSheet(); layout(); after(); }
   function edit(f) { snap(); f(p); after(); }
   function after() { t = Math.min(t, T()); save(); draw(); seek(t); }
   const back = (a, b) => { if (!a.length) return; stop(); b.push(JSON.stringify(clean())); restore(a.pop()); };
@@ -217,6 +217,16 @@
       if (s.audio) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-filter_complex', '[0:a:0]aformat=channel_layouts=mono,showwavespic=s=1600x60:colors=#7fe0b0', '-frames:v', '1', f + '.png'] }); s._wv = await B.call('url', { path: f + '.png', gen: true }); if (q === p || p.src[id]) { if (p.src[id]) p.src[id]._wv = s._wv; draw(); } }
       if (s.video) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', ...(s.dur > 60 ? ['-skip_frame', 'nokey'] : []), '-i', s.path, '-an', '-vf', `fps=${(N / s.dur).toFixed(5)}:round=up,scale=${w}:62,tile=${N}x1`, '-frames:v', '1', '-q:v', '5', f + '.jpg'] }); s._th = await B.call('url', { path: f + '.jpg', gen: true }); if (p.src[id]) { p.src[id]._th = s._th; draw(); } }
     } catch (e) { } finally { thumbsOn.delete(s.path); }
+  }
+  /* imagem do projeto na página inicial */
+  async function capa(q) {
+    if (q.thumb || !q.clips.length) return; const c = q.clips[0], s = q.src[c.src], f = s.path + '.capa.jpg';
+    try {
+      if (s.img && !B.web) q.thumb = s.path;
+      else { if (!s.img) await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', '-ss', String(c.a + Math.min(1, (c.b - c.a) / 2)), '-i', s.path, '-an', '-frames:v', '1', '-vf', 'scale=480:-2', '-q:v', '5', f] });
+        if (B.web) { const i = new Image(); i.src = s.img ? s._u : await B.call('url', { path: f }); await i.decode(); const k = 480 / i.naturalWidth, g = el('canvas', { width: 480, height: Math.round(i.naturalHeight * k) }); g.getContext('2d').drawImage(i, 0, 0, g.width, g.height); q.thumb = g.toDataURL('image/jpeg', .7); } else q.thumb = f; }
+      if (p.id === q.id) { p.thumb = q.thumb; ed.hidden ? await B.call('saveProject', clean()).then(renderProjects) : save(); }
+    } catch (e) { }
   }
   const px = new Set();
   async function proxy(id) { const s = p.src[id]; if (!s || s.img || !s._u || px.has(id)) return; px.add(id); toast('Este aparelho não toca esse formato. Preparando uma prévia…', 8000); try { const f = s.path + '.previa.mp4'; await runJob('Prévia', [{ bin: 'ff', label: 'Preparando a prévia', dur: s.dur, w: 1, args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=-2:480,format=yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-g', '30', '-c:a', 'aac', f] }]); s._u = await B.call('url', { path: f, gen: true }); seek(t); } catch (e) { toast('Sem prévia para este vídeo, mas dá para exportar.'); } }

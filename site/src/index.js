@@ -1,7 +1,7 @@
 // Entrega o site do Corta Tudo direto da branch "site" do GitHub. Publicar uma versão nova lá já atualiza o site: não precisa mexer aqui de novo.
 const RAIZ = 'https://raw.githubusercontent.com/camundejoao-dotcom/corta-tudo/';
 const NPM = 'https://cdn.jsdelivr.net/npm/';
-const TIPO = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', ttf: 'font/ttf' };
+const TIPO = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', ttf: 'font/ttf', woff2: 'font/woff2' };
 
 export default {
   async fetch(req) {

@@ -45,6 +45,47 @@ const B = (() => {
       w.postMessage({ wav: files.get(s.wav), model: s.model, lang: s.lang, translate: s.translate });
     });
   }
+  /* Legenda na nuvem: só a voz sai daqui, em MP3 leve, cortada nas pausas. Cada pedaço vira legenda assim que volta. */
+  const NUVEM = /\.workers\.dev$/.test(location.hostname) ? '/legenda' : 'https://corta-tudo.lancealance.workers.dev/legenda', QB = 144, QS = .036; /* quadro do MP3 a 32 kbps e 16 kHz */
+  const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = no; r.readAsDataURL(b); });
+  async function envia(url, corpo, sinal) {
+    for (let k = 0; ; k++) {
+      let r, j = {}, m = 'rede'; const ac = new AbortController(), para = () => ac.abort(), tm = setTimeout(para, 25000); /* às vezes uma resposta trava: desiste e pede de novo */ sinal.addEventListener('abort', para);
+      try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: corpo, signal: ac.signal }); j = await r.json().catch(() => ({})); } catch (e) { } finally { clearTimeout(tm); sinal.removeEventListener('abort', para); } if (sinal.aborted) throw new Error('cancelado');
+      if (r) { if (r.ok && j.palavras) return j.palavras; m = j.erro || 'modelo'; if (r.status === 429 || r.status === 403) throw new Error('nuvem:' + m); }
+      if (k === 2) throw new Error('nuvem:' + m); await new Promise(r => setTimeout(r, 1200 * (k + 1)));
+    }
+  }
+  async function nuvem(s, onp, ctl) {
+    const ac = new AbortController(), c2 = {}, D = s.b - s.a, fila = new Set(); let at = s.a, feito = 0, falha = null; ctl.kill = () => { ac.abort(); if (c2.kill) c2.kill(); };
+    const pedaco = async (blob, i, f, base, sil) => {
+      const a = base + i * QS, d = (f - i) * QS;
+      if (!sil.some(x => x[0] + base <= a + .1 && x[1] + base >= a + d - .1)) {
+        const ps = await envia(NUVEM + '?s=' + d.toFixed(2) + '&l=' + s.lang + (s.prompt ? '&t=' + encodeURIComponent(s.prompt) : ''), await b64(blob.slice(i * QB, f * QB)), ac.signal);
+        /* o codificador MP3 atrasa o som em 69 ms */
+        const w = C.snapWords(C.parseWhisper({ transcription: ps.map(([text, x, y]) => ({ text, offsets: { from: Math.max(0, x - .069) * 1000, to: Math.max(0, y - .069) * 1000 } })) }, a, true), sil.map(([x, y]) => [x + base, y + base]), 0, true);
+        if (!ac.signal.aborted) emit('fala', { proj: s.proj, src: s.src, a, b: a + d, w });
+      } else emit('fala', { proj: s.proj, src: s.src, a, b: a + d, w: [] });
+      feito += d; onp(feito / D, 'Escrevendo as legendas');
+    };
+    try {
+      while (at < s.b - .05) {
+        const fim = Math.min(s.b, at + (at === s.a ? 180 : 600)), out = '/t/n' + C.uid() + '.mp3';
+        const r = await ff('ff', ['-hide_banner', '-nostdin', '-y', '-ss', String(at), '-t', String(fim - at), '-i', s.path, '-vn', '-af', 'silencedetect=noise=-36dB:d=0.35', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', '-reservoir', '0', '-write_xing', '0', '-id3v2_version', '0', out], null, c2);
+        if (ac.signal.aborted) throw new Error('cancelado'); const blob = files.get(out); files.delete(out); if (r.code || !blob) throw new Error(r.err.slice(-300) || 'O som deste vídeo não abriu.');
+        const N = Math.floor(blob.size / QB), sil = C.parseSilence(r.err).map(([x, y]) => [x, Math.min(y, N * QS)]), pausa = (x, de, ate) => { let m = null; for (const [p, q] of sil) { const c = (p + q) / 2; if (c > de && c < ate && (m == null || Math.abs(c - x) < Math.abs(m - x))) m = c; } return m == null ? x : m; };
+        /* o último pedaço de cada leva termina numa pausa; a leva seguinte começa dali */
+        const ult = fim < s.b ? Math.floor(pausa(N * QS, N * QS - 20, N * QS) / QS) : N; let i = 0;
+        while (i < ult) {
+          const x = i * QS, alvo = at === s.a && !i ? 20 : 45; let f = ult; if (ult * QS - x > alvo + 15) f = Math.min(ult, Math.round(pausa(x + alvo, x + alvo - 12, x + alvo + 12) / QS));
+          while (fila.size >= 3) await Promise.race(fila); if (falha) throw falha; if (ac.signal.aborted) throw new Error('cancelado');
+          const t = pedaco(blob, i, f, at, sil).catch(e => { falha = falha || e; ac.abort(); }).finally(() => fila.delete(t)); fila.add(t); i = f;
+        }
+        if (fim >= s.b || !ult) break; at += ult * QS;
+      }
+      await Promise.all(fila); if (falha) throw falha; if (ac.signal.aborted) throw new Error('cancelado');
+    } catch (e) { ac.abort(); throw falha || e; } finally { ctl.kill = null; }
+  }
   async function api(p, o) { const r = await fetch(server() + '/api/' + p, Object.assign({ headers: { 'X-Senha': LSG('senha') } }, o)); if (!r.ok) { let m = ''; try { m = (await r.json()).erro; } catch (e) { } throw new Error(m || (r.status === 401 ? 'Senha do servidor errada. Confira nos Ajustes.' : 'O servidor respondeu com erro ' + r.status + '.')); } return r; }
   function choose(info, res, audio) {
     const f = (info.formats || []).filter(f => f.t), q = x => Math.min(x.width || 0, x.height || 0) || 0, has = (x, k) => x[k] && x[k] !== 'none', br = x => x.abr || x.tbr || 0;
@@ -85,6 +126,7 @@ const B = (() => {
         if (s.bin === 'ff') { const r = await ff('ff', s.args, t => p(t / s.dur), q); if (r.code) throw new Error(r.err.slice(-600) || 'O FFmpeg parou. O vídeo pode ser grande demais para o navegador.'); }
         else if (s.bin === 'arq') files.set(s.path, new Blob([s.text]));
         else if (s.bin === 'wh') await whisper(s, p, q);
+        else if (s.bin === 'nuvem') await nuvem(s, p, q);
         else if (s.bin === 'web') await webDl(s, p, q);
         else if (s.bin === 'save') { const k = files.has(s.from) ? s.from : [...files.keys()].find(k => k.startsWith(s.from + '/')), b = files.get(k); if (!b) throw new Error('O arquivo final não apareceu.'); const n = s.name || k.split('/').pop(); give(b, n); j.files.push({ name: n, size: b.size }); if (s.limpa) drop(k.slice(0, k.lastIndexOf('/'))); await new Promise(r => setTimeout(r, 400)); }
         done += s.w || 0;

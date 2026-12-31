@@ -18,12 +18,13 @@ export async function legenda(req, env) {
   const dia = new Date().toISOString().slice(0, 10), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dia + '|' + req.headers.get('CF-Connecting-IP')));
   const quem = [...new Uint8Array(h)].slice(0, 9).map(b => b.toString(16).padStart(2, '0')).join(''), cota = env.COTA.get(env.COTA.idFromName('geral'));
   const falta = await cota.usa(dia, quem, seg); if (falta) return diz(429, { erro: falta });
-  const a = { audio, task: 'transcribe', condition_on_previous_text: false }, l = q.get('l'), termos = (q.get('t') || '').slice(0, 300);
-  if (LINGUAS.includes(l)) a.language = l; if (termos) a.initial_prompt = termos;
+  const a = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false }, l = q.get('l'), termos = (q.get('t') || '').slice(0, 300);
+  if (LINGUAS.includes(l)) a.language = l; /* a frase pontuada faz o modelo pontuar sempre; o filtro de voz evita texto inventado onde só há ruído */
+  const guia = [a.language === 'pt' && 'Olá, tudo bem? Vamos começar. Sim, claro: é isso mesmo.', termos].filter(Boolean).join(' '); if (guia) a.initial_prompt = guia;
   try {
     const r = await env.AI.run(MODELO, a), real = r.transcription_info && r.transcription_info.duration || seg;
     if (real > seg + 2) await cota.usa(dia, quem, real - seg);
-    return diz(200, { palavras: (r.segments || []).flatMap(s => (s.words || []).map(w => [w.word, w.start, w.end])) });
+    return diz(200, { palavras: (r.segments || []).flatMap(s => (s.words || []).filter(w => /[\p{L}\d]/u.test(w.word)).map(w => [w.word, w.start, w.end])) });
   } catch (e) {
     await cota.usa(dia, quem, -seg); const m = String(e && e.message || e); console.log('ia', m.slice(0, 200));
     return /4006|neurons|allocation/i.test(m) ? diz(429, { erro: 'dia' }) : diz(502, { erro: 'modelo' });

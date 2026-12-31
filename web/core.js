@@ -365,6 +365,7 @@
     files[dir + '/v.txt'] = segs.map((s, n) => `file 'v${n}.ts'\nduration ${((s.f1 - s.f0) / fps).toFixed(6)}`).join('\n') + '\n';
     const D = tot / fps, g = [], m = p.music && p.src[p.music.src], voz = [];
     if (p.out.denoise) voz.push('highpass=f=80', 'afftdn=nf=-25');
+    if (p.out.norm && D < 3.2) voz.push('apad=whole_dur=3.2'); /* loudnorm falha com silêncio de menos de 3 s; o -t final corta a sobra */
     if (p.out.norm) voz.push('loudnorm=I=-14:TP=-1.5:LRA=11', 'aresample=48000');
     g.push(`[1:a]${voz.join(',') || 'anull'}[z]`);
     if (m) {

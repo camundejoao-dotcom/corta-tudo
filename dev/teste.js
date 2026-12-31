@@ -40,6 +40,7 @@ const only = process.argv[3], T = {
   cor: p => { p.out.res = 540; p.out.fit = 'borrado'; Object.assign(p.clips[0], { fx: 'quente', flip: true, bri: 1.2 }); Object.assign(p.clips[1], { fx: 'pbf' }); p.over = [{ id: 1, src: 'c', t: .5, a: 0, d: 1, mode: 'canto' }]; },
   efeitos: p => { p.out.res = 540; p.out.fit = 'preto'; p.out.bgc = '#d9421f'; Object.assign(p.clips[0], { efx: 'vinheta', ain: 'direita', aout: 'zoom' }); Object.assign(p.clips[1], { efx: 'tv', ain: 'baixo', aout: 'some' }); Object.assign(p.clips[2], { efx: 'moldura', ain: 'some', aout: 'esquerda' }); Object.assign(p.clips[3], { efx: 'desfoque', ain: 'zoom' }); },
   efeitos2: p => { p.out.res = 540; Object.assign(p.clips[0], { efx: 'cinema' }); Object.assign(p.clips[1], { efx: 'grao' }); },
+  curto: p => { p.out.res = 540; p.clips = [p.clips[1]]; p.clips[0].b = 1.5; p.clips[0].vol = 0; },
   orig: p => { p.out.ratio = 'orig'; p.out.trans = 'branco'; p.cap.style = 'revela'; p.cap.upper = true; p.cap.font = 'Bangers'; p.clips[0].vol = 0; p.clips[1].speed = .5; p.clips[3].vol = 2; p.out.fps = 24; }
 };
 for (const k in T) if (!only || only === k) go(k, T[k]);

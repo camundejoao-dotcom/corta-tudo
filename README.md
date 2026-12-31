@@ -18,11 +18,15 @@ O YouTube costuma bloquear servidores em nuvem. Por isso o download pelo site po
 
 ## Site
 
-`npm install && npm run build` gera `dist/site`, que pode ir para qualquer hospedagem estática.
+[![Publicar na Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/camundejoao-dotcom/corta-tudo/tree/main/site)
 
-O servidor de download são duas funções em Python (`api/`). Na Vercel, importe este repositório e crie a variável `SENHA`: sem ela o servidor recusa tudo. No site, digite a mesma senha em Ajustes.
+A pasta `site/` tem um Worker pequeno que entrega o site direto da branch `site`. Ele é publicado uma vez só; depois, `dev/publica-site.sh` envia a versão nova e o site se atualiza em cerca de um minuto.
 
-No computador: `pip install -r requirements.txt && VERCEL=1 npm run build && SENHA=umasenha python servidor.py` abre site e servidor juntos.
+No computador: `npm install && npm run build` gera `dist/site`, que também serve em qualquer hospedagem estática.
+
+### Baixar por link no site (opcional)
+
+O site sozinho edita, legenda e exporta. Para baixar por link ele precisa das duas funções em Python de `api/`, prontas para a Vercel. Crie lá a variável `SENHA` (sem ela o servidor recusa tudo) e ponha endereço e senha nos Ajustes do site. Para testar: `pip install -r requirements.txt && VERCEL=1 npm run build && SENHA=umasenha python servidor.py`.
 
 ## Aplicativo
 

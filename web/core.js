@@ -324,14 +324,14 @@
     if (sec) a.push('--download-sections', `*${r3(o.a)}-${r3(o.b)}`, '--force-keyframes-at-cuts');
     if (o.audio) { a.push('-f', 'ba/b', '-x', '--audio-format', o.ext, '--audio-quality', '0'); if (!sec) a.push('--embed-metadata'); }
     else {
-      const res = o.res ? 'res:' + o.res : 'res';
+      const res = o.res ? 'res:' + o.res : sec ? 'res:1080' : 'res'; /* trecho é reprocessado no aparelho: 4K só se a pessoa pedir */
       const ext = sec && o.ext === 'webm' ? 'mp4' : o.ext;
       if (ext === 'webm') a.push('-f', 'bv*[ext=webm]+ba[ext=webm]/bv*+ba/b', '-S', res, '--merge-output-format', 'webm/mkv', '--recode-video', 'webm');
       else a.push('-f', 'bv*+ba/b', '-S', res + (ext === 'mkv' ? '' : ',vcodec:h264,acodec:m4a'), '--merge-output-format', ext, '--remux-video', ext);
       if (sec) a.push('--downloader-args', 'ffmpeg_o:-c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k');
       if (o.subs) a.push('--write-subs', '--write-auto-subs', '--sub-langs', o.subs, '--embed-subs', '--ignore-errors');
     }
-    a.push('--', o.url);
+    if (o.arq) a.push('--load-info-json', o.arq, '--ct-url', o.url); /* quem escolhe é o ct.py */ else a.push('--', o.url);
     return a;
   }
   const findUrl = s => { const m = String(s || '').match(/https?:\/\/[^\s<>"']+/); return m ? m[0].replace(/[).,;]+$/, '') : ''; };

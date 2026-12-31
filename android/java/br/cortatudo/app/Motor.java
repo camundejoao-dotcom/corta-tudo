@@ -51,6 +51,7 @@ final class Motor {
                     if (e.isDirectory()) f.mkdirs(); else { f.getParentFile().mkdirs(); try (OutputStream o = new FileOutputStream(f)) { copia(z, o, null); } }
                 }
             }
+            try (InputStream i = app.getAssets().open("ct.py"); OutputStream o = new FileOutputStream(new File(base, "ct.py"))) { copia(i, o, null); }
             for (String n : app.getAssets().list("fonts")) try (InputStream i = app.getAssets().open("fonts/" + n); OutputStream o = new FileOutputStream(new File(fontes, n))) { copia(i, o, null); }
             escreve(new File(base, "fonts.conf"), "<?xml version=\"1.0\"?><!DOCTYPE fontconfig SYSTEM \"fonts.dtd\"><fontconfig><dir>" + fontes + "</dir><dir>/system/fonts</dir><cachedir>" + new File(app.getCacheDir(), "fc") + "</cachedir></fontconfig>");
             prefs().edit().remove("ytv").apply(); escreve(ok, String.valueOf(v));
@@ -66,8 +67,8 @@ final class Motor {
         else if (b.equals("probe")) c.add(new File(lib, "libffprobe.so").getPath());
         else if (b.equals("wh")) c.add(new File(lib, novo() ? "libwhisper82.so" : "libwhisper.so").getPath());
         else {
-            c.add(new File(lib, "libpython.so").getPath()); c.add(ytdlp.getPath());
-            c.addAll(Arrays.asList("--no-cache-dir", "--js-runtimes", "quickjs:" + new File(bin, "qjs"), "--ffmpeg-location", bin.getPath()));
+            c.add(new File(lib, "libpython.so").getPath()); c.add(new File(base, "ct.py").getPath()); if (args.contains("--ct-prepara")) { c.addAll(args); return c.toArray(new String[0]); }
+            c.addAll(Arrays.asList("--cache-dir", new File(base, "yc").getPath(), "--js-runtimes", "quickjs:" + new File(bin, "qjs"), "--ffmpeg-location", bin.getPath()));
             String url = args.isEmpty() ? "" : args.get(args.size() - 1);
             if (url.contains("instagram.com") && cookies.exists()) c.addAll(Arrays.asList("--cookies", cookies.getPath()));
         }
@@ -82,7 +83,7 @@ final class Motor {
         ProcessBuilder pb = new ProcessBuilder(comando(b, args)); Map<String, String> e = pb.environment();
         String usr = new File(base, "usr").getPath();
         e.put("LD_LIBRARY_PATH", usr + "/lib"); e.put("PYTHONHOME", usr); e.put("SSL_CERT_FILE", usr + "/etc/tls/cert.pem"); e.put("HOME", base.getPath()); e.put("TMPDIR", tmp.getPath());
-        e.put("PATH", bin + ":" + System.getenv("PATH")); e.put("FONTCONFIG_FILE", base + "/fonts.conf"); e.put("PYTHONIOENCODING", "utf-8"); e.put("PYTHONDONTWRITEBYTECODE", "1");
+        e.put("PATH", bin + ":" + System.getenv("PATH")); e.put("FONTCONFIG_FILE", base + "/fonts.conf"); e.put("PYTHONIOENCODING", "utf-8"); e.put("CT_ZIP", ytdlp.getPath());
         tmp.mkdirs(); pb.directory(tmp);
         final Process p = pb.start(); if (ctl != null) { ctl.p = p; if (ctl.off) mata(p); }
         p.getOutputStream().close();
@@ -153,14 +154,18 @@ final class Motor {
         try { v = roda("yt", Collections.singletonList("--version"), null, null).out.trim(); if (!v.isEmpty()) prefs().edit().putString("ytv", v).apply(); return v; } catch (Exception e) { return "?"; }
     }
     /** Busca o yt-dlp oficial mais novo e confere o SHA-256 publicado junto. */
-    static synchronized String atualizaYt() throws Exception {
+    static String atualizaYt() throws Exception { synchronized (travaYt) { return atualiza(); } }
+    private static final Object travaYt = new Object(); /* separada da de prepara(): atualizar não pode segurar uma busca */
+    /** Deixa o yt-dlp compilado para a primeira busca não esperar por isso. */
+    static void aquece() throws Exception { synchronized (travaYt) { String k = ytdlp.lastModified() + "." + new File(base, "ok").lastModified(); if (!k.equals(prefs().getString("quente", "")) && roda("yt", Collections.singletonList("--ct-prepara"), null, null).code == 0) prefs().edit().putString("quente", k).apply(); } versaoYt(); }
+    private static String atualiza() throws Exception {
         prepara(); String u = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"; File n = new File(base, "novo"), s = new File(base, "somas"); n.delete(); s.delete();
         baixa(u + "SHA2-256SUMS", s, null, null); String soma = null; for (String l : le(s).split("\n")) if (l.trim().endsWith(" yt-dlp")) soma = l.trim().split("\\s+")[0]; s.delete();
         if (soma == null) throw new IOException("Não achei a conferência do arquivo.");
         if (!soma.equals(sha(ytdlp))) { baixa(u + "yt-dlp", n, null, null); if (!soma.equals(sha(n))) { n.delete(); throw new IOException("O arquivo veio corrompido."); } if (!n.renameTo(ytdlp)) throw new IOException("Não deu para trocar o motor."); prefs().edit().remove("ytv").apply(); }
         prefs().edit().putLong("ytd", System.currentTimeMillis()).apply(); return versaoYt();
     }
-    static void diaria() { if (System.currentTimeMillis() - prefs().getLong("ytd", 0) > 86400000L) try { atualizaYt(); } catch (Exception e) { } }
+    static void diaria() throws Exception { aquece(); if (System.currentTimeMillis() - prefs().getLong("ytd", 0) > 86400000L) try { atualizaYt(); aquece(); } catch (Exception e) { } }
 
     /* ---------- arquivos ---------- */
     static String sha(File f) throws Exception { MessageDigest d = MessageDigest.getInstance("SHA-256"); try (InputStream i = new FileInputStream(f)) { byte[] b = new byte[1 << 16]; int r; while ((r = i.read(b)) > 0) d.update(b, 0, r); } StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); return s.toString(); }

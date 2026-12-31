@@ -32,6 +32,7 @@ O site sozinho edita, legenda e exporta. Para baixar por link ele precisa das du
 
 1. `android/whisper.sh` compila o whisper.cpp (precisa do NDK).
 2. `android/motor.py` junta Python, yt-dlp e FFmpeg em um pacote enxuto.
+   `android/ct.py` abre o yt-dlp: mantém-no compilado e, nos trechos do YouTube, pede o vídeo em pedaços, porque o servidor recusa o pedido único do FFmpeg.
 3. `android/build.sh` gera `dist/corta-tudo.apk`.
 
 ### Atualizações

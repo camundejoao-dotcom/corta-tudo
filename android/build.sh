@@ -2,7 +2,7 @@
 # Gera dist/corta-tudo.apk. Variáveis: SDK (pasta com build-tools), JAR (android.jar da API 34), MOTOR (saída do motor.py + libwhisper*.so em lib/arm64-v8a), KEYSTORE e KEYPASS (a chave nunca vai para o repositório)
 set -euo pipefail
 cd "$(dirname "$0")/.."; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; mkdir -p "$T/assets" "$T/c"
-node build.js; cp -r dist/app/. "$T/assets/"; cp "$MOTOR/motor.zip" "$T/assets/"
+node build.js; cp -r dist/app/. "$T/assets/"; cp "$MOTOR/motor.zip" android/ct.py "$T/assets/"
 V=$(node -p "require('./package.json').version") B=$(node -p "require('./package.json').build")
 "$SDK/aapt2" compile --dir android/res -o "$T/res.zip"
 "$SDK/aapt2" link -I "$JAR" --manifest android/AndroidManifest.xml --version-code "$B" --version-name "$V" -A "$T/assets" -0 zip --java "$T/r" -o "$T/a.apk" "$T/res.zip"

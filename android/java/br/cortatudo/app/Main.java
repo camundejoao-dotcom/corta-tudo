@@ -98,7 +98,9 @@ public class Main extends Activity {
                 return null;
             case "info": {
                 Motor.Saida s = Motor.roda("yt", Arrays.asList("-J", "--flat-playlist", "--no-playlist", "-I", "1:300", "--no-warnings", "--", a.getString("url")), null, null);
-                if (s.code != 0 || s.out.trim().isEmpty()) throw new IOException(Tarefas.erroYt(s.err)); return new JSONObject(s.out);
+                if (s.code != 0 || s.out.trim().isEmpty()) throw new IOException(Tarefas.erroYt(s.err)); JSONObject j = new JSONObject(s.out);
+                /* o download reaproveita esta busca; se o link vencer, o yt-dlp busca de novo sozinho */
+                if (!j.has("entries")) { File f = new File(Motor.tmp, "info-" + (a.getString("url").contains("instagram.com") ? "instagram.com-" : "") + id + "-" + System.currentTimeMillis() + ".json"); Motor.escreve(f, s.out); j.put("_arq", f.getPath()); } return j;
             }
             case "run": { List<String> l = new ArrayList<>(); JSONArray x = a.getJSONArray("args"); for (int i = 0; i < x.length(); i++) l.add(x.getString(i)); String b = a.getString("bin"); if (!b.equals("ff") && !b.equals("probe")) throw new IOException(b); Motor.Saida s = Motor.roda(b, l, null, null); return new JSONObject().put("code", s.code).put("out", s.out).put("err", s.err); }
             case "job": ui.post(this::permissoes); Tarefas.nova(this, a); return null;

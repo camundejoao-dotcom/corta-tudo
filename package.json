@@ -1,5 +1,5 @@
 {
-  "name": "corta-tudo", "version": "1.1.0", "build": 2, "private": true, "license": "GPL-3.0-or-later",
+  "name": "corta-tudo", "version": "1.2.0", "build": 3, "private": true, "license": "GPL-3.0-or-later",
   "scripts": { "build": "node build.js", "test": "node dev/teste.js" },
   "devDependencies": { "@ffmpeg/core": "0.13.0", "@huggingface/transformers": "4.4.0", "onnxruntime-web": "1.31.1", "esbuild": "^0.25.0" }
 }

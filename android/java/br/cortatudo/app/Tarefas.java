@@ -84,7 +84,7 @@ public class Tarefas extends Service {
         } else throw new IOException("passo " + b);
     }
     private static String fim(String s) { s = s == null ? "" : s.trim(); return s.length() > 900 ? s.substring(s.length() - 900) : s; }
-    static String erroYt(String s) { StringBuilder b = new StringBuilder(); for (String l : s.split("\n")) if (l.contains("ERROR")) b.append(l.trim()).append('\n'); return b.length() > 0 ? b.toString() : s; }
+    static String erroYt(String s) { StringBuilder b = new StringBuilder(); boolean ff = s.contains("ffmpeg exited"); for (String l : s.split("\n")) if (l.contains("ERROR") || ff && (l.startsWith("[ct]") || l.contains("Server returned") || l.contains("Error opening input:") || l.contains("Conversion failed") || l.contains("No space left"))) b.append(l.trim()).append('\n'); return b.length() > 0 ? b.toString() : s; }
 
     static String mime(String n) { switch (n.substring(n.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) { case "mp4": return "video/mp4"; case "mkv": return "video/x-matroska"; case "webm": return "video/webm"; case "mov": return "video/quicktime"; case "mp3": return "audio/mpeg"; case "m4a": return "audio/mp4"; case "opus": case "ogg": return "audio/ogg"; case "wav": return "audio/x-wav"; case "srt": return "application/x-subrip"; default: return "application/octet-stream"; } }
     static JSONObject salva(Context c, File f, String nome, String tipo, Motor.Controle ctl) throws Exception {

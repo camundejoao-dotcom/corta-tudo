@@ -1,0 +1,115 @@
+'use strict';
+/* Mesma interface para os dois mundos: no APK conversa com o Java; no site usa FFmpeg e Whisper em WebAssembly. */
+/* WebView antigo (antes do Chrome 86) */
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...c) { while (this.firstChild) this.removeChild(this.firstChild); this.append(...c); };
+const B = (() => {
+  const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); }, emit = (n, d) => (ev[n] || []).forEach(f => f(d));
+  if (window.Android) {
+    let n = 0; const w = new Map();
+    window.__cb = (id, ok, v) => { const c = w.get(id); w.delete(id); if (c) ok ? c[0](v) : c[1](new Error(v || 'Falhou')); };
+    window.__ev = emit;
+    const call = (m, a) => new Promise((ok, no) => { const id = ++n; w.set(id, [ok, no]); Android.call(id, m, JSON.stringify(a || {})); });
+    const b = { web: false, on, emit, call, info: null }; b.ready = call('init').then(i => { b.info = i; }); b.boot = () => call('boot'); return b;
+  }
+  /* ---------- navegador ---------- */
+  const files = new Map(), urls = new Map(), jobs = new Map(); let db, W = null, busy = Promise.resolve();
+  const LSG = k => { try { return JSON.parse(localStorage.getItem('ct.' + k)) || ''; } catch (e) { return ''; } };
+  const server = () => LSG('srv') || window.CT_SERVIDOR || '';
+  const idb = (s, m, f) => new Promise((ok, no) => { const t = db.transaction(s, m), r = f(t.objectStore(s)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(new Error(t.error && t.error.name === 'QuotaExceededError' ? 'O navegador está sem espaço. Apague cortes antigos.' : 'O navegador não guardou o arquivo.')); });
+  const openDb = () => new Promise((ok, no) => { const r = indexedDB.open('cortatudo', 1); r.onupgradeneeded = () => { r.result.createObjectStore('proj', { keyPath: 'id' }); r.result.createObjectStore('arq'); }; r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => no(new Error('O navegador não deixou guardar projetos. Saia do modo anônimo.')); });
+  const get = async path => { if (!files.has(path) && path.startsWith('/m/')) { const f = await idb('arq', 'readonly', s => s.get(path)); if (f) files.set(path, f); } return files.get(path); };
+  const keep = async (path, blob) => { files.set(path, blob); if (path.startsWith('/m/')) await idb('arq', 'readwrite', s => s.put(blob, path)); };
+  const drop = path => { for (const k of [...files.keys()]) if (k === path || k.startsWith(path + '/')) { files.delete(k); if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); } } };
+  const worker = () => { if (!W) { W = new Worker('w/ff.js'); W.onerror = e => { if (W && W.cb) W.cb({ fim: 1, code: 1, log: 'O FFmpeg não abriu neste navegador. ' + (e.message || '') }); W = null; }; } return W; };
+  /* manda para o worker só os arquivos citados nos argumentos (ou na mesma pasta) */
+  function ff(bin, args, onp, ctl) {
+    const run = async () => {
+      if (ctl && ctl.off) throw new Error('cancelado');
+      const all = args.join(' '), out = bin === 'ff' ? args[args.length - 1] : '-', dir = out.startsWith('/') ? out.slice(0, out.lastIndexOf('/')) : null, inp = [];
+      for (const a of args) if (a.startsWith('/m/')) await get(a);
+      for (const [k, v] of files) if (k !== out && (all.includes(k) || all.includes('fontsdir') && k.startsWith('/fonts/') || dir && dir !== '/t' && k.startsWith(dir + '/') && all.includes('.txt'))) inp.push([k, v]);
+      const w = worker(); return new Promise((ok, no) => {
+        if (ctl) ctl.kill = () => { w.terminate(); if (W === w) W = null; no(new Error('cancelado')); };
+        w.cb = async m => { if (m.t != null) return onp && onp(m.t); if (!m.fim) return; if (ctl) ctl.kill = null; if (m.code) { w.terminate(); if (W === w) W = null; } else if (m.blob) await keep(out, m.blob); ok({ code: m.code, out: m.out || '', err: m.log || '' }); };
+        w.onmessage = e => w.cb(e.data); w.postMessage({ bin, args, inp, out: bin === 'ff' && out.startsWith('/') ? out : null });
+      });
+    };
+    const r = busy.then(run, run); busy = r.catch(() => { }); return r;
+  }
+  function whisper(s, onp, ctl) {
+    return new Promise((ok, no) => {
+      const w = new Worker('w/whisper.js', { type: 'module' }); const end = f => v => { w.terminate(); ctl.kill = null; f(v); };
+      ctl.kill = () => end(no)(new Error('cancelado')); w.onerror = e => end(no)(new Error('O Whisper não abriu neste navegador. ' + (e.message || '')));
+      w.onmessage = e => { const m = e.data; if (m.erro) end(no)(new Error(m.erro)); else if (m.p != null) onp(m.p, m.label); else { if (m.json) files.set(s.out + '.json', new Blob([JSON.stringify(m.json)])); end(ok)(); } };
+      w.postMessage({ wav: files.get(s.wav), model: s.model, lang: s.lang, translate: s.translate });
+    });
+  }
+  async function api(p, o) { const r = await fetch(server() + '/api/' + p, Object.assign({ headers: { 'X-Senha': LSG('senha') } }, o)); if (!r.ok) { let m = ''; try { m = (await r.json()).erro; } catch (e) { } throw new Error(m || (r.status === 401 ? 'Senha do servidor errada. Confira nos Ajustes.' : 'O servidor respondeu com erro ' + r.status + '.')); } return r; }
+  function choose(info, res, audio) {
+    const f = (info.formats || []).filter(f => f.t), q = x => Math.min(x.width || 0, x.height || 0) || 0, has = (x, k) => x[k] && x[k] !== 'none', br = x => x.abr || x.tbr || 0;
+    const au = f.filter(x => has(x, 'acodec') && !has(x, 'vcodec')).sort((a, b) => /m4a|mp4/.test(b.ext) - /m4a|mp4/.test(a.ext) || br(b) - br(a))[0];
+    const max = res || 1080, sc = x => (q(x) <= max ? q(x) : -q(x)) * 10 + (/^(avc|h264)/.test(x.vcodec || '') ? 5 : 0) + (has(x, 'acodec') ? 1 : 0), vi = f.filter(x => x.vcodec !== 'none').sort((a, b) => sc(b) - sc(a))[0];
+    if (audio) return [au || vi].filter(Boolean); if (!vi) return []; return vi.acodec === 'none' && au ? [vi, au] : [vi];
+  }
+  async function net(t, size, onp, ctl) {
+    const parts = [], C8 = 4e6; let at = 0;
+    for (; ;) {
+      if (ctl.off) throw new Error('cancelado'); const ac = new AbortController(); ctl.kill = () => ac.abort(); let r;
+      try { r = await api('stream?t=' + encodeURIComponent(t), { headers: { 'X-Senha': LSG('senha'), 'X-Faixa': at + '-' + (at + C8 - 1) }, signal: ac.signal }); const b = await r.blob(); parts.push(b); at += b.size; const tot = +(r.headers.get('X-Total') || 0); onp(tot ? at / tot : size ? Math.min(.99, at / size) : 0); if (!b.size || tot && at >= tot || !tot && b.size < C8) break; } catch (e) { throw ctl.off ? new Error('cancelado') : e; } finally { ctl.kill = null; }
+    }
+    return new Blob(parts);
+  }
+  async function webDl(s, onp, ctl) {
+    const o = s.o, info = s.info && s.info.formats ? s.info : await (await api('info?url=' + encodeURIComponent(o.url))).json(), fs = choose(info, o.res, o.audio);
+    if (!fs.length) throw new Error('O servidor não encontrou um formato que o navegador consiga baixar.');
+    const ins = []; for (let i = 0; i < fs.length; i++) { const p = o.dir + '/e' + i + '.' + fs[i].ext; files.set(p, await net(fs[i].t, fs[i].filesize || fs[i].filesize_approx, x => onp((i + x) / fs.length * .8, 'Baixando'), ctl)); ins.push(p); }
+    const name = (info.title || 'video').replace(/[\\/:*?"<>|%\n]+/g, ' ').slice(0, 70).trim() || 'video', out = o.dir + '/' + 'saida.' + o.ext, cut = o.a != null ? ['-ss', String(o.a), '-t', String(o.b - o.a)] : [];
+    const a = ['-hide_banner', '-nostdin', '-y']; ins.forEach(p => a.push(...cut, '-i', p));
+    if (o.audio) a.push('-vn', ...({ mp3: ['-c:a', 'libmp3lame', '-q:a', '0'], m4a: ['-c:a', 'aac', '-b:a', '192k'], opus: ['-c:a', 'libopus', '-b:a', '160k'], wav: [] }[o.ext]));
+    else { a.push('-map', '0:v:0', '-map', ins.length > 1 ? '1:a:0' : '0:a:0?'); const h = /^(avc|h264)/.test(fs[0].vcodec || 'h264'); a.push(...(cut.length ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k'] : h || o.ext === 'mkv' ? ['-c', 'copy'] : ['-c:v', 'copy', '-c:a', 'aac'])); if (o.ext === 'mp4') a.push('-movflags', '+faststart'); }
+    a.push(out); const D = o.a != null ? o.b - o.a : info.duration || 1, r = await ff('ff', a, t => onp(.8 + .2 * Math.min(1, t / D), 'Preparando o arquivo'), ctl); if (r.code) throw new Error(r.err.slice(-400));
+    ins.forEach(p => files.delete(p)); const b = files.get(out); files.delete(out); await keep(o.dir + '/' + name + '.' + o.ext, b);
+  }
+  const mime = n => ({ mp4: 'video/mp4', mkv: 'video/x-matroska', mp3: 'audio/mpeg', m4a: 'audio/mp4', opus: 'audio/ogg', wav: 'audio/wav', srt: 'application/x-subrip', jpg: 'image/jpeg', png: 'image/png' }[n.split('.').pop()] || 'application/octet-stream');
+  const give = (blob, name) => { const u = URL.createObjectURL(new Blob([blob], { type: mime(name) })), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); };
+  const queue = []; let running = false;
+  async function pump() { if (running) return; running = true; while (queue.length) await runJob(queue.shift()); running = false; }
+  async function runJob(q) {
+    const j = q.j, tot = q.steps.reduce((a, s) => a + (s.w || 0), 0) || 1; let done = 0, last = 0; j.state = 'run'; j.files = [];
+    const lock = navigator.wakeLock ? await navigator.wakeLock.request('screen').catch(() => null) : null;
+    try {
+      for (const s of q.steps) {
+        if (q.off) throw new Error('cancelado'); if (s.label) j.label = s.label;
+        const p = (x, l) => { if (l) j.label = l; j.p = Math.max(j.p, Math.min(1, (done + (s.w || 0) * Math.min(1, x || 0)) / tot)); if (performance.now() - last > 250) { last = performance.now(); emit('job', Object.assign({}, j)); } }; p(0);
+        if (s.bin === 'ff') { const r = await ff('ff', s.args, t => p(t / s.dur), q); if (r.code) throw new Error(r.err.slice(-600) || 'O FFmpeg parou. O vídeo pode ser grande demais para o navegador.'); }
+        else if (s.bin === 'arq') files.set(s.path, new Blob([s.text]));
+        else if (s.bin === 'wh') await whisper(s, p, q);
+        else if (s.bin === 'web') await webDl(s, p, q);
+        else if (s.bin === 'save') { const k = files.has(s.from) ? s.from : [...files.keys()].find(k => k.startsWith(s.from + '/')), b = files.get(k); if (!b) throw new Error('O arquivo final não apareceu.'); const n = s.name || k.split('/').pop(); give(b, n); j.files.push({ name: n, size: b.size }); if (s.limpa) drop(k.slice(0, k.lastIndexOf('/'))); await new Promise(r => setTimeout(r, 400)); }
+        done += s.w || 0;
+      }
+      j.state = 'ok'; j.p = 1;
+    } catch (e) { j.state = q.off || e.message === 'cancelado' ? 'cancelado' : 'erro'; j.err = e.message; }
+    if (lock) lock.release().catch(() => { }); emit('job', Object.assign({}, j));
+  }
+  const M = {
+    async info(a) { return (await api('info?url=' + encodeURIComponent(a.url))).json(); },
+    run: a => ff(a.bin, a.args), clip: () => navigator.clipboard.readText(),
+    job(a) { const j = { id: a.id, title: a.title, meta: a.meta, state: 'fila', p: 0, label: '', files: [] }, q = { j, steps: a.steps }; jobs.set(a.id, q); queue.push(q); emit('job', Object.assign({}, j)); setTimeout(pump); },
+    cancel(a) { const q = jobs.get(a.id); if (!q) return; q.off = true; if (q.kill) q.kill(); const i = queue.indexOf(q); if (i >= 0) { queue.splice(i, 1); q.j.state = 'cancelado'; emit('job', Object.assign({}, q.j)); } },
+    jobs: () => [], ack: a => { jobs.delete(a.id); }, mkdir() { }, del: a => drop(a.path),
+    async read(a) { const b = await get(a.path); if (!b) throw new Error('Arquivo não encontrado.'); return b.text(); },
+    ls: async a => [...files].filter(([k]) => k.startsWith(a.path + '/')).map(([path, b]) => ({ path, size: b.size })),
+    async url(a) { if (urls.has(a.path)) return urls.get(a.path); const b = await get(a.path); if (!b) throw new Error('Arquivo não encontrado.'); const u = URL.createObjectURL(b.type ? b : new Blob([b], { type: mime(a.path) })); urls.set(a.path, u); return u; },
+    pick: a => new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = a.accept; i.multiple = !!a.multi; i.style.display = 'none'; document.body.append(i); i.oncancel = () => { i.remove(); ok([]); }; i.onchange = async () => { i.remove(); const r = []; try { for (const f of i.files) { const e = (f.name.match(/\.([a-z0-9]{2,4})$/i) || [, 'mp4'])[1].toLowerCase(), path = '/m/' + C.uid() + '.' + e; files.set(path, f); await keep(path, f).catch(() => toast('Sem espaço para guardar o projeto. Exporte antes de fechar a aba.', 7000)); r.push({ path, name: f.name }); } } catch (e) { toast(e.message); } ok(r); }; i.click(); }),
+    projects: () => idb('proj', 'readonly', s => s.getAll()), saveProject: p => idb('proj', 'readwrite', s => s.put(JSON.parse(JSON.stringify(p)))),
+    async delProject(a) { await idb('proj', 'readwrite', s => s.delete(a.id)); for (const p of a.paths) { drop(p); await idb('arq', 'readwrite', s => s.delete(p)); } },
+    saveText: a => give(new Blob([a.text]), a.name.replace(/[\\/:*?"<>|]+/g, ' ')),
+    async status() { const m = []; try { const c = await caches.open('transformers-cache'), n = new Set((await c.keys()).map(r => (r.url.match(/whisper-([\w.-]+?)_timestamped/) || [])[1]).filter(Boolean)); n.forEach(x => m.push({ name: x })); } catch (e) { } return { models: m }; },
+    async delModel(a) { const c = await caches.open('transformers-cache'); for (const r of await c.keys()) if (r.url.includes('whisper-' + a.name + '_')) await c.delete(r); }
+  };
+  const b = { web: true, on, emit, server, info: { tmp: '/t', media: '/m', fonts: '/fonts' }, call: async (m, a) => { if (!M[m]) throw new Error('Só no aplicativo.'); await b.ready; return M[m](a || {}); }, webSteps: (o, info) => [{ bin: 'web', o, info, label: 'Baixando', w: 10 }] };
+  b.ready = (async () => { await openDb(); await Promise.all(['Montserrat', 'Anton', 'Poppins', 'Bangers'].map(async f => files.set('/fonts/' + f + '.ttf', await (await fetch('fonts/' + f + '.ttf')).blob()))); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); })();
+  b.boot = () => { const q = new URLSearchParams(location.search), t = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (t) { history.replaceState(null, '', location.pathname); emit('share', { text: t }); } if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { }); };
+  return b;
+})();

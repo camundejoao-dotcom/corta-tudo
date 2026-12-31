@@ -1,0 +1,4 @@
+/* node dev/servir.js [porta]: abre dist/site no computador */
+const http = require('http'), fs = require('fs'), path = require('path'), R = path.resolve(__dirname, '../dist/site');
+const T = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', ttf: 'font/ttf' };
+http.createServer((q, r) => { let f = path.join(R, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith('/')) f += 'index.html'; if (!f.startsWith(R) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': T[f.split('.').pop()] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(+process.argv[2] || 8080, () => console.log('http://localhost:' + (process.argv[2] || 8080)));

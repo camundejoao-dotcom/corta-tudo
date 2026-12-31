@@ -1,1 +1,41 @@
-# corta-tudo
+# Corta Tudo
+
+Baixa vídeos do YouTube e do Instagram (inteiros ou só um trecho) e faz cortes com legenda. Funciona como aplicativo Android e como site, com a mesma interface.
+
+- **Baixar:** cole o link, escolha o trecho, o formato e a qualidade.
+- **Editar:** dividir, inserir um vídeo ou foto no meio, cobrir a imagem mantendo a fala, velocidade, volume, enquadramento, textos, música que abaixa com a voz, tirar silêncios, dividir em partes, formatos 9:16, 1:1, 4:5 e 16:9.
+- **Legendas:** Whisper no próprio aparelho, palavra por palavra, com cinco estilos. Dá para corrigir o texto, cortar o vídeo pela frase e salvar em `.srt`.
+
+## Onde cada coisa roda
+
+| | Aplicativo | Site |
+|---|---|---|
+| Edição e exportação | FFmpeg nativo | FFmpeg em WebAssembly, mais lento |
+| Legendas | whisper.cpp | transformers.js |
+| Baixar por link | yt-dlp no celular | precisa do servidor em `api/` |
+
+O YouTube costuma bloquear servidores em nuvem. Por isso o download pelo site pode falhar em vídeos que o aplicativo baixa normalmente.
+
+## Site
+
+`npm install && npm run build` gera `dist/site`, que pode ir para qualquer hospedagem estática.
+
+O servidor de download são duas funções em Python (`api/`). Na Vercel, importe este repositório e crie a variável `SENHA`: sem ela o servidor recusa tudo. No site, digite a mesma senha em Ajustes.
+
+No computador: `pip install -r requirements.txt && VERCEL=1 npm run build && SENHA=umasenha python servidor.py` abre site e servidor juntos.
+
+## Aplicativo
+
+1. `android/whisper.sh` compila o whisper.cpp (precisa do NDK).
+2. `android/motor.py` junta Python, yt-dlp e FFmpeg em um pacote enxuto.
+3. `android/build.sh` gera `dist/corta-tudo.apk`.
+
+O início de cada arquivo diz o que ele precisa. A chave de assinatura nunca vai para o repositório.
+
+## Testes
+
+`npm test -- <pasta>` renderiza de verdade e confere duração e quadros. A pasta precisa de `a.mp4`, `b.mp4`, `c.png` e `m.mp3`.
+
+## Licença
+
+GPL-3.0, por causa do FFmpeg com x264. As fontes têm licença OFL (`LICENCAS/`). Use só com conteúdo que você tem direito de baixar e publicar.

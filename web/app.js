@@ -1,0 +1,160 @@
+'use strict';
+const $ = s => document.querySelector(s), LS = { get: (k, d) => { try { const v = localStorage.getItem('ct.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) { } } };
+function el(tag, at, ...ch) {
+  const e = document.createElement(tag);
+  for (const k in at || {}) { const v = at[k]; if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else if (k in e && !/^(list|form|role)$/.test(k) && typeof v !== 'object') e[k] = v; else e.setAttribute(k, v); }
+  e.append(...ch.flat(9).filter(c => c != null && c !== false)); return e;
+}
+const IC = { volta: 'M15 5l-7 7 7 7', desf: 'M8 5L4 9l4 4M4 9h10a6 6 0 010 12h-3', ref: 'M16 5l4 4-4 4M20 9H10a6 6 0 000 12h3', play: 'M7 4l13 8-13 8z', pausa: 'M8 5v14M16 5v14', mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', dividir: 'M12 3v18M4 7h4v10H4M20 7h-4v10h4', lixo: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copiar: 'M9 9h11v11H9zM5 15H4V4h11v1', esq: 'M19 12H5m6-6l-6 6 6 6', dir: 'M5 12h14m-6-6l6 6-6 6', vel: 'M12 13l4-5M4 18a9 9 0 1116 0', som: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11', zoom: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', inserir: 'M3 6h5v12H3zM16 6h5v12h-5zM12 8v8M9.5 12h5', cobrir: 'M3 9h12v11H3zM9 9V4h12v11h-6', leg: 'M3 5h18v14H3zM7 11h4M13 11h4M7 15h7M16 15h1', texto: 'M5 6V4h14v2M12 4v16M9 20h6', musica: 'M9 18V5l11-2v13M9 18a3 3 0 11-3-3 3 3 0 013 3zM20 16a3 3 0 11-3-3 3 3 0 013 3z', formato: 'M7 3h10v18H7z', sil: 'M4 12h2M9 8v8M12 5v14M15 9v6M18 12h2M3 21L21 3', partes: 'M4 5h16v14H4zM9.3 5v14M14.6 5v14', x: 'M6 6l12 12M18 6L6 18', tesoura: 'M6 6m-3 0a3 3 0 106 0 3 3 0 10-6 0M6 18m-3 0a3 3 0 106 0 3 3 0 10-6 0M8.5 7.8L20 17M8.5 16.2L20 7' };
+const ic = n => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', IC[n]); s.append(p); return s; };
+let tt; const toast = (m, ms) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms || 3200); };
+const mb = b => b > 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : (b / 1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' MB';
+const chips = (opts, val, on, cls) => { const d = el('div', { className: cls || 'chips' }); opts.forEach(([v, t]) => d.append(el('button', { 'aria-pressed': String(v === val), onclick: e => { [...d.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); on(v); } }, t))); return d; };
+const sw = (t, v, on, sub) => el('label', { className: 'sw' }, el('span', {}, t, sub && el('div', { className: 'mu' }, sub)), el('input', { type: 'checkbox', checked: v, onchange: e => on(e.target.checked) }));
+const slider = (t, min, max, step, v, f, on, end) => { const o = el('b', { style: 'font-weight:500' }, f(v)); return el('label', {}, el('div', { className: 'row' }, el('span', { className: 'g' }, t), o), el('input', { type: 'range', min, max, step, value: v, oninput: e => { o.textContent = f(+e.target.value); on(+e.target.value); }, onchange: () => end && end() })); };
+const bloco = (t, ...c) => el('section', {}, el('h3', {}, t), ...c);
+let onClose = null;
+function sheet(title, body, low, close) {
+  const s = $('#sheet'); if (onClose) { const f = onClose; onClose = null; f(); }
+  onClose = close || null; s.className = low ? 'baixo' : ''; s.hidden = false; const keep = s.dataset.t === title && s.firstChild ? s.firstChild.scrollTop : 0; s.dataset.t = title;
+  const d = el('div', { role: 'dialog', 'aria-label': title }, el('div', { className: 'top' }, el('h2', {}, title), el('button', { className: 'ol', onclick: closeSheet }, low ? 'Pronto' : 'Fechar')), body);
+  s.replaceChildren(d); d.scrollTop = keep;
+}
+function closeSheet() { $('#sheet').hidden = true; $('#sheet').dataset.t = ''; const f = onClose; onClose = null; if (f) f(); }
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+const ask = (t, msg, yes) => new Promise(r => { let v = false; sheet(t, [el('p', {}, msg), el('div', { className: 'row' }, el('button', { className: 'ol', onclick: closeSheet }, 'Cancelar'), el('button', { className: 'pri', style: 'width:auto', onclick: () => { v = true; closeSheet(); } }, yes))], false, () => r(v)); });
+
+/* ---------- abas ---------- */
+function tab(n) { ['Baixar', 'Editar'].forEach(t => { $('#t' + t).hidden = t !== n; }); document.querySelectorAll('nav [data-t]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === n))); LS.set('aba', n); if (n === 'Editar') renderProjects(); else pausePrev(); }
+document.querySelectorAll('nav [data-t]').forEach(b => b.onclick = () => tab(b.dataset.t));
+const pausePrev = () => document.querySelectorAll('#tBaixar video').forEach(v => v.pause());
+
+/* ---------- baixar ---------- */
+const dl = Object.assign({ audio: false, ext: 'mp4', aext: 'mp3', res: 0, subs: '' }, LS.get('dl', {}));
+let info = null, url = '', trecho = null;
+const box = el('div', { hidden: true }), listBox = el('div', { className: 'card', hidden: true });
+const inp = el('input', { type: 'url', placeholder: 'Link do YouTube, Instagram…', 'aria-label': 'Link do vídeo', autocomplete: 'off', enterKeyHint: 'search', onkeydown: e => { if (e.key === 'Enter') find(); } });
+const bFind = el('button', { className: 'pri', style: 'min-height:48px;width:auto', onclick: () => find() }, 'Procurar');
+$('#tBaixar').append(el('h1', {}, 'Cole o link. Leve o vídeo.'), el('div', { className: 'card', style: 'padding:10px;gap:10px' }, inp, el('div', { className: 'row' }, el('button', { className: 'ol', onclick: async () => { try { const t = await B.call('clip'); const u = C.findUrl(t); if (!u) return toast('Não há link copiado.'); inp.value = u; find(); } catch (e) { inp.focus(); toast('Toque no campo e cole o link.'); } } }, 'Colar'), bFind)),
+  el('p', { className: 'mu', id: 'dica' }), box, listBox);
+
+async function find(u) {
+  if (u) inp.value = u; url = C.findUrl(inp.value); if (!url) return toast('Cole um link que comece com http.');
+  if (B.web && !B.server()) return semServidor();
+  bFind.disabled = true; bFind.textContent = 'Procurando…'; box.hidden = true; trecho = null;
+  try { info = await B.call('info', { url }); renderInfo(); } catch (e) { box.hidden = false; box.replaceChildren(erro(e)); }
+  bFind.disabled = false; bFind.textContent = 'Procurar';
+}
+function erro(e) {
+  const m = String(e && e.message || e), log = /log ?in|cookies|rate-limit|not available|empty media|private/i.test(m), ig = /instagram/i.test(url);
+  const t = /network|resolve|timed out|Failed to fetch|unreachable/i.test(m) ? 'Sem conexão com o site. Confira a internet e tente de novo.' : /not a bot|Sign in to confirm/i.test(m) ? (B.web ? 'O YouTube bloqueou o servidor do site. No aplicativo Android esse vídeo costuma funcionar.' : 'O YouTube pediu confirmação de que você não é um robô. Espere um pouco ou troque de rede.') : ig && log ? (B.web ? 'O Instagram só mostra esse post com login, que só existe no aplicativo Android.' : 'O Instagram só mostra esse post com login.') : /Unsupported URL/i.test(m) ? 'Esse site não é aceito.' : 'Não deu para abrir esse link.';
+  return el('div', { className: 'card' }, el('h2', {}, t), ig && log && !B.web && el('button', { onclick: () => B.call('login') }, 'Entrar no Instagram'), !B.web && !log && el('button', { onclick: updateYt }, 'Atualizar o motor de download'), el('details', {}, el('summary', { className: 'mu' }, 'Detalhes do erro'), el('p', { className: 'mu', style: 'user-select:text;-webkit-user-select:text;overflow-wrap:anywhere' }, m.slice(-600))));
+}
+function semServidor() { box.hidden = false; box.replaceChildren(el('div', { className: 'card' }, el('h2', {}, 'Baixar por link precisa de um servidor'), el('p', { className: 'mu' }, 'O navegador não pode puxar vídeos do YouTube e do Instagram sozinho. Configure o endereço do seu servidor nos Ajustes, ou use o aplicativo Android. Para editar um vídeo que já está no aparelho, não precisa de nada disso.'), el('div', { className: 'row' }, el('button', { onclick: ajustes }, 'Ajustes'), el('button', { onclick: () => tab('Editar') }, 'Ir para Editar')))); }
+function renderInfo() {
+  box.hidden = false;
+  if (info.entries) return renderList();
+  const dur = info.duration || 0, card = el('div', { className: 'card' }), th = info.thumbnail, pu = C.previewUrl(info), pv = el('div', { className: 'pv' });
+  const img = () => th ? pv.replaceChildren(el('img', { src: th, alt: '', onerror: () => pv.remove() })) : pv.remove();
+  let vid = null; img();
+  const opts = el('div', { style: 'display:flex;flex-direction:column;gap:16px' }), go = el('button', { className: 'pri', onclick: () => download(false) });
+  const draw = () => {
+    LS.set('dl', dl); const a = dl.audio;
+    opts.replaceChildren(...[
+      bloco('Formato', chips((a ? ['mp3', 'm4a', 'opus', 'wav'] : B.web ? ['mp4', 'mkv'] : ['mp4', 'mkv', 'webm', 'mov']).map(x => [x, { webm: 'WebM', opus: 'Opus' }[x] || x.toUpperCase()]), a ? dl.aext : dl.ext, v => { dl[a ? 'aext' : 'ext'] = v; LS.set('dl', dl); })),
+      !a && bloco('Qualidade', chips([[0, 'A melhor'], [1080, '1080p'], [720, '720p'], [540, '540p'], [360, '360p']], dl.res, v => { dl.res = v; LS.set('dl', dl); })),
+      !a && !B.web && bloco('Legenda dentro do vídeo', el('select', { onchange: e => { dl.subs = e.target.value; LS.set('dl', dl); } }, ...[['', 'Sem legenda'], ['pt.*', 'Português'], ['en.*', 'Inglês'], ['es.*', 'Espanhol']].map(([v, t]) => el('option', { value: v, selected: v === dl.subs }, t))))].filter(Boolean));
+    go.textContent = (a ? 'Baixar áudio' : 'Baixar vídeo') + (trecho ? ' (' + C.fmt(trecho[1] - trecho[0], 1) + ')' : '');
+  };
+  const cut = el('div', { hidden: true, style: 'display:flex;flex-direction:column;gap:12px' });
+  const openCut = on => {
+    cut.hidden = !on; trecho = on ? [0, Math.min(dur, 30)] : null; draw(); if (!on) { if (vid) vid.pause(); return img(); }
+    if (pu && !vid) { vid = el('video', { src: pu.url, controls: true, playsInline: true, preload: 'metadata', poster: th || '', onerror: () => { vid = null; if (!cut.hidden) { img(); note.hidden = false; } } }); }
+    if (vid) pv.replaceChildren(vid); note.hidden = !!vid; drawCut();
+  };
+  const note = el('p', { className: 'mu', hidden: true }, 'Este vídeo não abre na prévia. Digite os tempos ou arraste a barra.');
+  const f = [0, 1].map(k => el('input', { type: 'text', inputMode: 'text', 'aria-label': k ? 'Fim' : 'Início', onchange: e => { const v = C.parseTime(e.target.value); if (isNaN(v)) { toast('Escreva o tempo assim: 1:23'); return drawCut(); } setCut(k, v); } }));
+  const tr = el('div', { className: 'dual' }, el('div', { className: 'tr' }), el('div', { className: 'fi' }), el('b', { role: 'slider', 'aria-label': 'Início' }), el('b', { role: 'slider', 'aria-label': 'Fim' }));
+  const drawCut = () => { const [a, b] = trecho; f[0].value = C.fmt(a, 1); f[1].value = C.fmt(b, 1); const p = x => x / (dur || 1) * 100 + '%'; tr.children[2].style.left = p(a); tr.children[3].style.left = p(b); tr.children[1].style.left = p(a); tr.children[1].style.width = p(b - a); draw(); };
+  const setCut = (k, v) => { trecho[k] = k ? C.clamp(v, trecho[0] + .5, dur) : C.clamp(v, 0, trecho[1] - .5); if (vid) vid.currentTime = trecho[k]; drawCut(); };
+  [2, 3].forEach(n => { const h = tr.children[n]; h.onpointerdown = e => { h.setPointerCapture(e.pointerId); if (vid) vid.pause(); h.onpointermove = m => { const r = tr.getBoundingClientRect(); setCut(n - 2, C.clamp((m.clientX - r.left) / r.width, 0, 1) * dur); }; h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; }; }; });
+  cut.append(note, tr, el('div', { className: 'row' }, el('div', { className: 'g' }, el('div', { className: 'mu' }, 'Início'), f[0]), el('div', { className: 'g' }, el('div', { className: 'mu' }, 'Fim'), f[1])), el('div', { className: 'row' }, el('button', { onclick: () => vid && setCut(0, vid.currentTime) }, 'Começa aqui'), el('button', { onclick: () => vid && setCut(1, vid.currentTime) }, 'Termina aqui')));
+  card.append(pv, el('div', {}, el('h2', {}, info.title || 'Vídeo'), el('p', { className: 'mu' }, [info.uploader || info.channel, dur && C.fmt(dur)].filter(Boolean).join(' · '))),
+    dur > 1 ? sw('Baixar só um trecho', false, openCut) : '', cut, chips([[false, 'Vídeo'], [true, 'Só o áudio']], dl.audio, v => { dl.audio = v; draw(); }, 'seg'), opts, go,
+    el('button', { className: 'ol', onclick: () => download(true) }, 'Baixar e abrir no editor'));
+  draw(); box.replaceChildren(card);
+}
+function renderList() {
+  const es = info.entries.filter(Boolean), sel = new Set();
+  const go = el('button', { className: 'pri', disabled: true, onclick: () => { es.filter((_, i) => sel.has(i)).forEach(e => start({ url: e.url || e.webpage_url, title: e.title }, null, false)); toast(sel.size + ' na fila.'); } }, 'Escolha os vídeos');
+  const up = () => { go.disabled = !sel.size; go.textContent = sel.size ? 'Baixar ' + sel.size + (dl.audio ? ' áudios' : ' vídeos') : 'Escolha os vídeos'; };
+  const cs = es.map((e, i) => el('div', { className: 'row' }, el('div', { className: 'g' }, sw(e.title || 'Vídeo ' + (i + 1), false, v => { v ? sel.add(i) : sel.delete(i); up(); }, e.duration ? C.fmt(e.duration) : '')), el('button', { className: 'lk x', onclick: () => find(e.url || e.webpage_url) }, 'Abrir')));
+  box.replaceChildren(el('div', { className: 'card' }, el('h2', {}, info.title || 'Lista'), chips([[false, 'Vídeo'], [true, 'Só o áudio']], dl.audio, v => { dl.audio = v; LS.set('dl', dl); up(); }, 'seg'), sw('Escolher todos', false, v => { cs.forEach((c, i) => { c.querySelector('input').checked = v; v ? sel.add(i) : sel.delete(i); }); up(); }), ...cs, go));
+}
+function download(edit) { start({ url: info.webpage_url || url, title: info.title, info }, trecho && trecho.slice(), edit); toast(edit ? 'Baixando. O editor abre quando terminar.' : 'Baixando.'); listBox.scrollIntoView({ behavior: 'smooth' }); }
+async function start(it, cut, edit) {
+  const id = C.uid(), audio = dl.audio && !edit, dir = (edit ? B.info.media : B.info.tmp) + '/' + id;
+  const o = { dir, url: it.url, audio, ext: audio ? dl.aext : edit ? 'mp4' : dl.ext, res: edit ? Math.min(dl.res || 1080, 1080) : dl.res, subs: edit || audio ? '' : dl.subs, a: cut ? cut[0] : null, b: cut ? cut[1] : null };
+  const meta = { k: 'dl', edit, dir, title: it.title || 'Vídeo', ext: o.ext, a: o.a };
+  const steps = B.web ? B.webSteps(o, it.info) : [{ bin: 'yt', args: C.ytArgs(o), label: 'Baixando', w: 10, dur: cut ? cut[1] - cut[0] : 0 }];
+  if (!edit) steps.push({ bin: 'save', from: dir, kind: audio ? 'audio' : 'video', label: 'Salvando', w: .3, limpa: true });
+  await B.call('job', { id, title: meta.title, meta, steps });
+}
+
+/* ---------- tarefas ---------- */
+const jobs = new Map(); let hist = LS.get('hist', []);
+const waits = new Map();
+function runJob(title, steps, meta, onp) { const id = C.uid(); return new Promise((ok, no) => { waits.set(id, { ok, no, onp }); B.call('job', { id, title, meta: meta || { k: 'x' }, steps }).catch(no); }).finally(() => waits.delete(id)); }
+B.on('job', j => {
+  const w = waits.get(j.id), old = jobs.get(j.id); jobs.set(j.id, j);
+  if (w) { if (w.onp) w.onp(j); if (j.state === 'ok') w.ok(j); if (j.state === 'erro') w.no(new Error(j.err || 'Falhou')); if (j.state === 'cancelado') w.no(new Error('cancelado')); }
+  if (j.meta && j.meta.k === 'dl' && !(old && old.state === j.state && j.state !== 'run')) {
+    if (j.state === 'ok') { jobs.delete(j.id); if (j.meta.edit) openDownloaded(j); else { hist.unshift({ id: j.id, title: j.meta.title, ext: j.meta.ext, files: j.files, at: Date.now() }); hist = hist.slice(0, 40); LS.set('hist', hist); } B.call('ack', { id: j.id }); }
+    renderDl();
+  }
+});
+async function openDownloaded(j) { try { const f = (await B.call('ls', { path: j.meta.dir })).sort((a, b) => b.size - a.size)[0]; if (!f) throw new Error('O arquivo não apareceu.'); await newFrom([{ path: f.path, name: j.meta.title }], j.meta.title); } catch (e) { toast(e.message); } }
+function renderDl() {
+  const act = [...jobs.values()].filter(j => j.meta && j.meta.k === 'dl'); listBox.hidden = !act.length && !hist.length;
+  listBox.replaceChildren(el('div', { className: 'row' }, el('h2', { className: 'g' }, 'Downloads'), hist.length ? el('button', { className: 'ol x', onclick: () => { hist = []; LS.set('hist', hist); renderDl(); } }, 'Limpar lista') : ''),
+    el('div', { style: 'display:flex;flex-direction:column;gap:14px' }, ...act.map(j => el('div', { className: 'it' }, el('div', { className: 'row' }, el('span', { className: 'g el' }, j.meta.title), el('b', {}, j.state === 'run' ? Math.floor(j.p * 100) + '%' : '')), j.state === 'run' || j.state === 'fila' ? [el('div', { className: 'bar' }, el('i', { style: 'width:' + j.p * 100 + '%' })), el('div', { className: 'row' }, el('span', { className: 'mu g' }, j.state === 'fila' ? 'Na fila' : j.label), el('button', { className: 'lk x', onclick: () => B.call('cancel', { id: j.id }) }, 'Cancelar'))] : [el('p', { className: 'mu', style: 'overflow-wrap:anywhere' }, j.state === 'cancelado' ? 'Cancelado' : 'Não baixou. ' + String(j.err || '').slice(-220)), el('button', { className: 'lk', onclick: () => { jobs.delete(j.id); B.call('ack', { id: j.id }); renderDl(); } }, 'Tirar da lista')])),
+      ...hist.map(h => { const f = (h.files || [])[0]; return el('div', { className: 'it ok' }, el('div', { className: 'row' }, el('span', { className: 'g el' }, h.title), el('span', { className: 'mu x' }, h.ext.toUpperCase() + (f && f.size ? ' · ' + mb(f.size) : ''))), f && !B.web && el('div', { className: 'row' }, el('button', { className: 'lk', onclick: () => B.call('open', f) }, 'Abrir'), el('button', { className: 'lk', onclick: () => B.call('share', f) }, 'Compartilhar'))); })),
+    el('p', { className: 'mu' }, B.web ? 'Os arquivos vão para a pasta de downloads do navegador.' : 'Os vídeos vão para a Galeria e os áudios para a pasta Música, sempre em “Corta Tudo”.'));
+}
+
+/* ---------- projetos ---------- */
+async function renderProjects() {
+  const ps = (await B.call('projects')).sort((a, b) => b.at - a.at), m = $('#tEditar');
+  m.replaceChildren(el('h1', {}, 'Escolha um vídeo e corte.'), el('button', { className: 'pri', onclick: async () => { const f = await B.call('pick', { accept: 'video/*', multi: true }); if (f.length) newFrom(f); } }, 'Escolher do aparelho'), el('p', { className: 'mu' }, 'Dá para escolher vários de uma vez. Para usar um link, toque em “Baixar e abrir no editor” na outra aba.'),
+    ps.length ? el('div', { className: 'card' }, el('h2', {}, 'Seus cortes'), ...ps.map(p => el('div', { className: 'row' }, el('button', { className: 'g', style: 'text-align:left', onclick: () => openEditor(p) }, el('div', { className: 'el' }, p.name), el('div', { className: 'mu' }, C.fmt(C.total(p)) + ' · ' + new Date(p.at).toLocaleDateString('pt-BR'))), el('button', { className: 'x', 'aria-label': 'Apagar ' + p.name, onclick: async () => { if (await ask('Apagar este corte?', 'O projeto “' + p.name + '” e as cópias dos vídeos usados nele saem do aplicativo. O que você já exportou continua salvo.', 'Apagar')) { await B.call('delProject', { id: p.id, paths: Object.values(p.src).map(s => s.path) }); renderProjects(); } } }, ic('lixo'))))) : '');
+}
+async function readSrc(f) { const r = await B.call('run', { bin: 'probe', args: ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', f.path] }); let j; try { j = JSON.parse(r.out); } catch (e) { throw new Error('Não consegui ler “' + f.name + '”.'); } return Object.assign({ path: f.path, name: f.name, words: null }, C.probe(j)); }
+async function newFrom(files, name) {
+  toast('Abrindo…', 9e4); try {
+    const p = C.newProject((name || files[0].name).replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 60)); if (B.web) p.out.res = 720;
+    for (const f of files) { const s = await readSrc(f); if (!s.video) throw new Error('“' + f.name + '” não tem imagem.'); const id = C.uid(); p.src[id] = s; p.clips.push(C.mkClip(id, s)); }
+    if (p.clips.every(c => { const s = p.src[c.src]; return s.w > s.h; }) && !LS.get('vert', true)) p.out.ratio = 'orig';
+    await B.call('saveProject', p); toast('Pronto.', 600); openEditor(p);
+  } catch (e) { toast(e.message, 6000); }
+}
+
+/* ---------- ajustes ---------- */
+async function updateYt() { toast('Atualizando…', 6e4); try { toast('Motor atualizado: ' + await B.call('update')); } catch (e) { toast('Não deu para atualizar. ' + e.message); } }
+async function ajustes() {
+  const st = await B.call('status');
+  sheet('Ajustes', B.web ? [
+    bloco('Servidor de download', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'Só a aba Baixar usa. A edição acontece toda neste navegador e nenhum vídeo seu sai do aparelho.'), el('input', { type: 'url', placeholder: window.CT_SERVIDOR || 'https://…', value: LS.get('srv', ''), 'aria-label': 'Endereço do servidor', onchange: e => LS.set('srv', e.target.value.trim().replace(/\/$/, '')) }), el('input', { type: 'password', style: 'margin-top:8px', placeholder: 'Senha do servidor', 'aria-label': 'Senha do servidor', value: LS.get('senha', ''), onchange: e => LS.set('senha', e.target.value) }))] : [
+    bloco('Instagram', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'Muitos posts só abrem com login. Você entra na página do próprio Instagram, e a senha não passa pelo app. Se for baixar muita coisa, prefira uma conta secundária: o Instagram pode bloquear contas com uso automático.'), st.ig ? el('button', { onclick: async () => { await B.call('logout'); ajustes(); } }, 'Sair do Instagram') : el('button', { onclick: () => { closeSheet(); B.call('login'); } }, 'Entrar no Instagram')),
+    bloco('Motor de download', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'yt-dlp ' + st.yt + '. Ele se atualiza sozinho uma vez por dia.'), el('button', { onclick: updateYt }, 'Atualizar'))]
+    .concat(bloco('Modelos de legenda no aparelho', st.models.length ? st.models.map(m => el('div', { className: 'row' }, el('span', { className: 'g' }, m.name + (m.size ? ' · ' + mb(m.size) : '')), el('button', { className: 'lk x', onclick: async () => { await B.call('delModel', { name: m.name }); ajustes(); } }, 'Apagar'))) : el('p', { className: 'mu' }, 'Nenhum. O modelo é baixado na primeira vez que você gera uma legenda.')), el('p', { className: 'mu' }, 'Baixe e publique só o que você tem direito de usar.')));
+}
+$('#bAjustes').onclick = ajustes;
+B.on('motor', m => toast(m, 8000));
+B.on('share', s => { const u = C.findUrl(s.text); if (s.path) newFrom([s]); else if (u) { if (window.leaveEditor) leaveEditor(); tab('Baixar'); find(u); } });
+B.on('back', () => { if (!$('#sheet').hidden) closeSheet(); else if (!$('#ed').hidden) leaveEditor(); else if (!$('#tEditar').hidden) tab('Baixar'); else B.call('exit'); });
+(async () => {
+  tab(LS.get('aba', 'Baixar'));
+  $('#dica').textContent = B.web ? 'Cole um link do YouTube ou do Instagram. Vale vídeo, Short, Reel e lista.' : 'Ou, no YouTube e no Instagram, toque em Compartilhar e escolha Corta Tudo. Vale vídeo, Short, Reel, playlist e canal.';
+  try { await B.ready; (await B.call('jobs')).forEach(j => { if (j.meta && j.meta.k === 'dl') B.emit('job', j); }); } catch (e) { toast(e.message, 8000); }
+  renderDl(); if (B.boot) B.boot();
+})();

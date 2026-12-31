@@ -1,0 +1,5 @@
+{
+  "buildCommand": "npm run build", "outputDirectory": "dist/site", "installCommand": "npm install",
+  "functions": { "api/*.py": { "maxDuration": 60, "excludeFiles": "{node_modules,dist,web,android,dev}/**" } },
+  "headers": [{ "source": "/w/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }]
+}

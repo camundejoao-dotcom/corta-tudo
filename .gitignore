@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.jks
+*.apk
+android/lib/
+__pycache__/
+.env*
+*.keystore
+chave*/
+.vercel/

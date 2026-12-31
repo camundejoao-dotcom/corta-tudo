@@ -12,7 +12,7 @@ const B = (() => {
     const b = { web: false, on, emit, call, info: null }; b.ready = call('init').then(i => { b.info = i; }); b.boot = () => call('boot'); return b;
   }
   /* ---------- navegador ---------- */
-  const files = new Map(), urls = new Map(), jobs = new Map(); let db, W = null, busy = Promise.resolve();
+  const files = new Map(), urls = new Map(), jobs = new Map(); let db; const FF = [{ w: null, busy: Promise.resolve() }, { w: null, busy: Promise.resolve() }]; /* uma fila para exportar, outra para miniaturas e consultas */
   const LSG = k => { try { return JSON.parse(localStorage.getItem('ct.' + k)) || ''; } catch (e) { return ''; } };
   const server = () => LSG('srv') || window.CT_SERVIDOR || '';
   const idb = (s, m, f) => new Promise((ok, no) => { const t = db.transaction(s, m), r = f(t.objectStore(s)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(new Error(t.error && t.error.name === 'QuotaExceededError' ? 'O navegador está sem espaço. Apague cortes antigos.' : 'O navegador não guardou o arquivo.')); });
@@ -20,21 +20,22 @@ const B = (() => {
   const get = async path => { if (!files.has(path) && path.startsWith('/m/')) { const f = await idb('arq', 'readonly', s => s.get(path)); if (f) files.set(path, f); } return files.get(path); };
   const keep = async (path, blob) => { files.set(path, blob); if (path.startsWith('/m/')) await idb('arq', 'readwrite', s => s.put(blob, path)); };
   const drop = path => { for (const k of [...files.keys()]) if (k === path || k.startsWith(path + '/')) { files.delete(k); if (urls.has(k)) { URL.revokeObjectURL(urls.get(k)); urls.delete(k); } } };
-  const worker = () => { if (!W) { W = new Worker('w/ff.js'); W.onerror = e => { if (W && W.cb) W.cb({ fim: 1, code: 1, log: 'O FFmpeg não abriu neste navegador. ' + (e.message || '') }); W = null; }; } return W; };
+  const worker = q => { if (!q.w) { const w = q.w = new Worker('w/ff.js'); w.onerror = e => { if (w.cb) w.cb({ fim: 1, code: 1, log: 'O FFmpeg não abriu neste navegador. ' + (e.message || '') }); if (q.w === w) q.w = null; }; } return q.w; };
   /* manda para o worker só os arquivos citados nos argumentos (ou na mesma pasta) */
   function ff(bin, args, onp, ctl) {
+    const q = FF[ctl ? 0 : 1];
     const run = async () => {
       if (ctl && ctl.off) throw new Error('cancelado');
       const all = args.join(' '), out = bin === 'ff' ? args[args.length - 1] : '-', dir = out.startsWith('/') ? out.slice(0, out.lastIndexOf('/')) : null, inp = [];
       for (const a of args) if (a.startsWith('/m/')) await get(a);
       for (const [k, v] of files) if (k !== out && (all.includes(k) || all.includes('fontsdir') && k.startsWith('/fonts/') || dir && dir !== '/t' && k.startsWith(dir + '/') && all.includes('.txt'))) inp.push([k, v]);
-      const w = worker(); return new Promise((ok, no) => {
-        if (ctl) ctl.kill = () => { w.terminate(); if (W === w) W = null; no(new Error('cancelado')); };
-        w.cb = async m => { if (m.t != null) return onp && onp(m.t); if (!m.fim) return; if (ctl) ctl.kill = null; if (m.code) { w.terminate(); if (W === w) W = null; } else if (m.blob) await keep(out, m.blob); ok({ code: m.code, out: m.out || '', err: m.log || '' }); };
+      const w = worker(q); return new Promise((ok, no) => {
+        if (ctl) ctl.kill = () => { w.terminate(); if (q.w === w) q.w = null; no(new Error('cancelado')); };
+        w.cb = async m => { if (m.t != null) return onp && onp(m.t); if (!m.fim) return; if (ctl) ctl.kill = null; if (m.code) { w.terminate(); if (q.w === w) q.w = null; } else if (m.blob) await keep(out, m.blob); ok({ code: m.code, out: m.out || '', err: m.log || '' }); };
         w.onmessage = e => w.cb(e.data); w.postMessage({ bin, args, inp, out: bin === 'ff' && out.startsWith('/') ? out : null });
       });
     };
-    const r = busy.then(run, run); busy = r.catch(() => { }); return r;
+    const r = q.busy.then(run, run); q.busy = r.catch(() => { }); return r;
   }
   function whisper(s, onp, ctl) {
     return new Promise((ok, no) => {
@@ -92,6 +93,7 @@ const B = (() => {
     } catch (e) { j.state = q.off || e.message === 'cancelado' ? 'cancelado' : 'erro'; j.err = e.message; }
     if (lock) lock.release().catch(() => { }); emit('job', Object.assign({}, j));
   }
+  const entra = async fl => { const r = []; try { for (const f of fl) { const e = (f.name.match(/\.([a-z0-9]{2,4})$/i) || [, 'mp4'])[1].toLowerCase(), path = '/m/' + C.uid() + '.' + e; files.set(path, f); await keep(path, f).catch(() => toast('Sem espaço para guardar o projeto. Exporte antes de fechar a aba.', 7000)); r.push({ path, name: f.name }); } } catch (e) { toast(e.message); } return r; };
   const M = {
     async info(a) { return (await api('info?url=' + encodeURIComponent(a.url))).json(); },
     run: a => ff(a.bin, a.args), clip: () => navigator.clipboard.readText(),
@@ -101,7 +103,8 @@ const B = (() => {
     async read(a) { const b = await get(a.path); if (!b) throw new Error('Arquivo não encontrado.'); return b.text(); },
     ls: async a => [...files].filter(([k]) => k.startsWith(a.path + '/')).map(([path, b]) => ({ path, size: b.size })),
     async url(a) { if (urls.has(a.path)) return urls.get(a.path); const b = await get(a.path); if (!b) throw new Error('Arquivo não encontrado.'); const u = URL.createObjectURL(b.type ? b : new Blob([b], { type: mime(a.path) })); urls.set(a.path, u); return u; },
-    pick: a => new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = a.accept; i.multiple = !!a.multi; i.style.display = 'none'; document.body.append(i); i.oncancel = () => { i.remove(); ok([]); }; i.onchange = async () => { i.remove(); const r = []; try { for (const f of i.files) { const e = (f.name.match(/\.([a-z0-9]{2,4})$/i) || [, 'mp4'])[1].toLowerCase(), path = '/m/' + C.uid() + '.' + e; files.set(path, f); await keep(path, f).catch(() => toast('Sem espaço para guardar o projeto. Exporte antes de fechar a aba.', 7000)); r.push({ path, name: f.name }); } } catch (e) { toast(e.message); } ok(r); }; i.click(); }),
+    pick: a => new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = a.accept; i.multiple = !!a.multi; i.style.display = 'none'; document.body.append(i); i.oncancel = () => { i.remove(); ok([]); }; i.onchange = async () => { i.remove(); ok(await entra(i.files)); }; i.click(); }),
+    solta: a => entra(a.files),
     projects: () => idb('proj', 'readonly', s => s.getAll()), saveProject: p => idb('proj', 'readwrite', s => s.put(JSON.parse(JSON.stringify(p)))),
     async delProject(a) { await idb('proj', 'readwrite', s => s.delete(a.id)); for (const p of a.paths) { drop(p); await idb('arq', 'readwrite', s => s.delete(p)); } },
     saveText: a => give(new Blob([a.text]), a.name.replace(/[\\/:*?"<>|]+/g, ' ')),

@@ -10,6 +10,8 @@ onmessage = async ({ data: d }) => {
     const pg = p => { if (p.status === 'progress' && p.total) { sum[p.file] = [p.loaded, p.total]; const s = Object.values(sum).reduce((a, x) => [a[0] + x[0], a[1] + x[1]], [0, 0]); postMessage({ p: s[0] / s[1] * .3, label: 'Baixando o modelo' }); } };
     const load = g => pipeline('automatic-speech-recognition', REPO[d.model], { device: g ? 'webgpu' : 'wasm', dtype: g ? { encoder_model: d.model === 'turbo' ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } : 'q8', progress_callback: pg });
     let asr; try { asr = await load(gpu); } catch (e) { if (!gpu) throw e; asr = await load(false); }
+    /* a biblioteca dá a cada token o tempo do seguinte; aqui tudo volta uma posição */
+    const md = asr.model, ex = md._extract_token_timestamps.bind(md); md._extract_token_timestamps = (...a) => { const t = ex(...a), L = t.dims[1]; for (let i = 0; i < t.dims[0]; i++) t.data.copyWithin(i * L + 1, i * L, (i + 1) * L - 1); return t; };
     /* pedaços de 28 s cortados no ponto mais quieto, para o progresso andar e nenhuma palavra ser partida */
     const R = 16000, tr = [], N = pcm.length; let at = 0;
     while (at < N) {

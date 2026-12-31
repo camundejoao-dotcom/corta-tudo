@@ -121,7 +121,7 @@
 
   /* ---------- legendas ---------- */
   /* saída do whisper-cli (-ml 1 -sow -oj): um segmento por palavra */
-  function parseWhisper(json, off) {
+  function parseWhisper(json, off, web) {
     const out = [];
     for (const g of (json.transcription || [])) {
       const raw = g.text || '', t = raw.trim();
@@ -131,11 +131,13 @@
       out.push({ s: r3(s), e: r3(Math.max(e, s + 0.05)), t });
     }
     /* o Whisper às vezes estica a palavra por cima do silêncio seguinte */
-    out.forEach((w, i) => { const n = out[i + 1]; if (n && w.e > n.s) w.e = Math.max(w.s + 0.03, n.s); const mx = 0.45 + w.t.length * 0.11; if (w.e - w.s > mx) w.e = r3(w.s + mx); });
+    out.forEach((w, i) => { const n = out[i + 1]; if (n && w.e > n.s) w.e = Math.max(w.s + 0.03, n.s); const mx = 0.45 + w.t.length * 0.11; if (!web && w.e - w.s > mx) w.e = r3(w.s + mx); });
     return out;
   }
   /* perto de pausas o Whisper erra o tempo; o áudio diz onde a fala realmente para e volta */
-  function snapWords(ws, sil, off) {
+  function snapWords(ws, sil, off, web) {
+    /* no navegador a palavra começa onde a anterior acabou: se atravessa uma pausa, a fala dela vem depois */
+    if (web) for (const [a0, b0] of sil) { const b = b0 + off; for (const w of ws) if (w.s < a0 + off && w.e > b - 0.05) { w.s = r3(b - 0.02); w.e = r3(Math.max(w.e, w.s + 0.12)); } }
     for (const [a0, b0] of sil) {
       const a = a0 + off, b = b0 + off;
       ws.forEach((w, i) => {
@@ -145,6 +147,7 @@
       });
       ws.forEach((w, i) => { const l = ws[i - 1]; if (l && w.s < l.s + 0.05) { w.s = r3(l.s + 0.06); w.e = r3(Math.max(w.e, w.s + 0.06)); } if (l && l.e > w.s) l.e = w.s; });
     }
+    if (web) ws.forEach(w => { w.e = r3(Math.min(w.e, w.s + 0.45 + w.t.length * 0.11)); });
     return ws;
   }
   function usedRanges(p, id) {
@@ -154,29 +157,50 @@
   }
   function mergeWords(old, ranges, neu) { return (old || []).filter(w => { const m = (w.s + w.e) / 2; return !ranges.some(r => m >= r[0] && m <= r[1]); }).concat(neu).sort((a, b) => a.s - b.s); }
   function lines(p) {
-    const max = p.cap.style === 'uma' ? 1 : p.cap.words, out = []; let cur = null, T = 0, prev = null;
+    const max = p.cap.style === 'uma' ? 1 : p.cap.words || 4, out = []; let cur = null, T = 0, prev = null;
     const maxCh = p.cap.style === 'uma' ? 99 : Math.max(14, max * 7);
     for (const c of p.clips) {
       const L = len(c), ws = c.vol > 0 && p.src[c.src].words || [];
       const cont = prev && prev.src === c.src && Math.abs(prev.b - c.a) < 0.05;
       if (!cont) cur = null;
-      ws.forEach((w, i) => {
-        const m = (w.s + w.e) / 2; if (m < c.a || m >= c.b) return;
+      /* as palavras estão em ordem: vai direto ao começo do trecho */
+      let lo = 0, hi = ws.length; while (lo < hi) { const k = lo + hi >> 1; if (ws[k].s < c.a - 8) lo = k + 1; else hi = k; }
+      for (let i = lo; i < ws.length && ws[i].s < c.b; i++) {
+        const w = ws[i], m = (w.s + w.e) / 2; if (m < c.a || m >= c.b) continue;
         const s = T + (Math.max(w.s, c.a) - c.a) / c.speed, e = T + (Math.min(w.e, c.b) - c.a) / c.speed, l = cur && cur.w[cur.w.length - 1];
         if (!cur || cur.w.length >= max || s - l.e > 0.7 || /[.!?…]$/.test(l.t) || cur.ch + w.t.length > maxCh) out.push(cur = { w: [], ch: 0, src: c.src });
         cur.w.push({ s, e, t: w.t, i }); cur.fim = T + L; cur.ch += w.t.length + 1;
-      });
+      }
       prev = c; T += L;
     }
     out.forEach((l, i) => { l.s = l.w[0].s; const n = out[i + 1], e = l.w[l.w.length - 1].e; l.e = Math.min(e + 0.35, n ? n.w[0].s : T, l.fim); if (l.e < e) l.e = Math.max(l.s + 0.05, Math.min(e, l.e)); });
     return out;
   }
   function editLine(p, line, text) {
-    const ws = p.src[line.src].words, idx = line.w.map(w => w.i), i0 = Math.min(...idx), i1 = Math.max(...idx), nw = text.trim().split(/\s+/).filter(Boolean);
+    const ws = p.src[line.src].words = p.src[line.src].words.slice(), idx = line.w.map(w => w.i), i0 = Math.min(...idx), i1 = Math.max(...idx), nw = text.trim().split(/\s+/).filter(Boolean);
     if (nw.length === idx.length) { nw.forEach((t, k) => { ws[idx[k]] = Object.assign({}, ws[idx[k]], { t }); }); return; }
     const s = ws[i0].s, e = ws[i1].e, ch = nw.reduce((a, t) => a + t.length + 1, 0); let t0 = s;
     const neu = nw.map(t => { const d = (e - s) * (t.length + 1) / ch, w = { s: r3(t0), e: r3(t0 + d), t }; t0 += d; return w; });
     ws.splice(i0, i1 - i0 + 1, ...neu);
+  }
+  /* legendas prontas ou digitadas: [[início, fim, texto]] no tempo da linha do tempo */
+  function addCues(p, cues) {
+    const by = {}, tot = total(p);
+    for (const [s, e, text] of cues) {
+      const ws = text.trim().split(/\s+/).filter(Boolean), ch = ws.reduce((a, w) => a + w.length + 1, 0); let x = s;
+      for (const w of ws) { const d = (e - s) * (w.length + 1) / ch; if (x < tot) { const h = at(p, x), k = by[h.clip.src] = by[h.clip.src] || { r: [], w: [] }, z = Math.min(h.clip.b, h.s + d * h.clip.speed); k.w.push({ s: r3(h.s), e: r3(Math.max(z, h.s + 0.05)), t: w }); k.r.push([h.s, z]); } x += d; }
+    }
+    for (const id in by) p.src[id].words = mergeWords(p.src[id].words, by[id].r, by[id].w);
+    p.cap.on = true; return Object.values(by).reduce((a, k) => a + k.w.length, 0);
+  }
+  /* .srt, .vtt, .ass e .lrc */
+  function parseCues(txt) {
+    const out = [], T = x => { const q = x.replace(',', '.').split(':').map(Number); return q.reduce((a, v) => a * 60 + v, 0); }; txt = txt.replace(/^\uFEFF/, '').replace(/\r/g, '');
+    const tag = x => x.replace(/<[^>]*>|\{[^}]*\}/g, '').replace(/\\N/gi, ' ').replace(/\s+/g, ' ').trim();
+    if (/^Dialogue:/m.test(txt)) for (const m of txt.matchAll(/^Dialogue:\s*[^,]*,([\d:.]+),([\d:.]+),(?:[^,]*,){6}(.*)$/gm)) out.push([T(m[1]), T(m[2]), tag(m[3])]);
+    else if (txt.includes('-->')) for (const b of txt.split(/\n\s*\n/)) { const m = b.match(/([\d:.,]+)\s*-->\s*([\d:.,]+)[^\n]*\n([\s\S]*)/); if (m) out.push([T(m[1]), T(m[2]), tag(m[3])]); }
+    else { for (const m of txt.matchAll(/^\[(\d+:\d+(?:[.:]\d+)?)\](.*)$/gm)) out.push([T(m[1]), 0, tag(m[2])]); out.forEach((c, i) => { c[1] = Math.min(c[0] + 6, out[i + 1] ? out[i + 1][0] : c[0] + 4); }); }
+    return out.filter(c => c[2] && c[1] > c[0]).sort((a, b) => a[0] - b[0]);
   }
   const srtT = t => { const ms = Math.max(0, Math.round(t * 1000)), z = (n, k) => String(n).padStart(k, '0'); return z(Math.floor(ms / 3600000), 2) + ':' + z(Math.floor(ms / 60000) % 60, 2) + ':' + z(Math.floor(ms / 1000) % 60, 2) + ',' + z(ms % 1000, 3); };
   const srt = p => lines(p).map((l, i) => (i + 1) + '\n' + srtT(l.s) + ' --> ' + srtT(l.e) + '\n' + l.w.map(w => w.t).join(' ') + '\n').join('\n');
@@ -217,6 +241,44 @@
     return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join('\n')}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`;
   }
 
+  /* ---------- filtros: a mesma conta no CSS da prévia e no FFmpeg ---------- */
+  const FILTROS = { nenhum: ['Original', []], vivo: ['Vivo', [['sat', 1.35], ['con', 1.08]]], quente: ['Quente', [['sep', .28], ['sat', 1.25]]], cinema: ['Cinema', [['sep', .12], ['sat', .85], ['con', 1.18]]], suave: ['Suave', [['con', .88], ['bri', 1.08], ['sat', .9]]], retro: ['Retrô', [['sep', .5], ['con', .95], ['bri', 1.04]]], noite: ['Noite', [['bri', .78], ['con', 1.15], ['sat', .7]]], poster: ['Pôster', [['con', 1.4], ['sat', 1.5]]], pb: ['Preto e branco', [['sat', 0]]], pbf: ['P&B forte', [['sat', 0], ['con', 1.4]]] };
+  const ops = c => (FILTROS[c.fx] || FILTROS.nenhum)[1].concat([['bri', c.bri], ['con', c.con], ['sat', c.sat]].filter(o => o[1] != null && o[1] !== 1));
+  const css = c => ops(c).map(([k, v]) => ({ sat: 'saturate', con: 'contrast', bri: 'brightness', sep: 'sepia' }[k]) + '(' + v + ')').join(' ');
+  function cor(c) {
+    const l = ops(c); if (!l.length) return ''; const mx = m => 'colorchannelmixer=' + ['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'].map((k, i) => k + '=' + m[i].toFixed(4)).join(':'), lut = e => `lutrgb=r=${e}:g=${e}:b=${e}`;
+    return ',format=gbrp,' + l.map(([k, v]) => k === 'bri' ? lut(`val*${v}`) : k === 'con' ? lut(`(val-127.5)*${v}+127.5`) : k === 'sat' ? mx([.213 + .787 * v, .715 - .715 * v, .072 - .072 * v, .213 - .213 * v, .715 + .285 * v, .072 - .072 * v, .213 - .213 * v, .715 - .715 * v, .072 + .928 * v]) : mx([.393 + .607 * (1 - v), .769 * v, .189 * v, .349 * v, .686 + .314 * (1 - v), .168 * v, .272 * v, .534 * v, .131 + .869 * (1 - v)])).join(',') + ',format=yuv420p';
+  }
+
+  /* ---------- efeitos e animações: nome, filtro do FFmpeg e CSS equivalente ---------- */
+  const EFEITOS = {
+    nenhum: ['Nenhum', () => '', () => ''],
+    vinheta: ['Vinheta', () => 'vignette=angle=PI/3.6', () => 'background:radial-gradient(circle farthest-corner,#0000,#00000017 25%,#00000054 50%,#0000009a 75%,#000000d4)'],
+    desfoque: ['Desfoque', W => `gblur=sigma=${r3(W * .012)}`, W => `backdrop-filter:blur(${W * .012}px)`],
+    cinema: ['Faixas de cinema', () => 'drawbox=x=0:y=0:w=iw:h=ih*0.11:color=black:t=fill,drawbox=x=0:y=ih*0.89:w=iw:h=ih*0.11+1:color=black:t=fill', () => 'background:linear-gradient(#000 11%,#0000 11% 89%,#000 89%)'],
+    moldura: ['Moldura', W => `drawbox=x=0:y=0:w=iw:h=ih:color=white:t=${even(W * .035)}`, W => `box-shadow:inset 0 0 0 ${W * .035}px #fff`],
+    tv: ['Linhas de TV', (W, H) => { const h = Math.max(4, even(H / 120)); return `drawgrid=w=iw*2:h=${h}:t=${h / 2}:color=black@0.28`; }, (W, H) => { const h = H / 120; return `background:repeating-linear-gradient(#00000047 0 ${h / 2}px,#0000 ${h / 2}px ${h}px)`; }],
+    grao: ['Granulado', () => 'noise=alls=22:allf=t', () => 'opacity:.2;background:var(--grao)']
+  };
+  const ANIM = { nenhum: 'Nenhuma', some: 'Esmaecer', direita: 'Da direita', esquerda: 'Da esquerda', baixo: 'De baixo', zoom: 'Zoom' }, ANIMD = .5;
+  const durAnim = c => Math.min(ANIMD, len(c) / 2);
+  /* x: segundos desde o começo do trecho. v de 0 (fora) a 1 (no lugar) */
+  function anim(c, x) {
+    const d = durAnim(c), ease = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3), L = len(c); let k = null, v = 1;
+    if (c.ain && x < d) { k = c.ain; v = ease(x / d); } else if (c.aout && x > L - d) { k = c.aout; v = ease((L - x) / d); }
+    return k && { k, v };
+  }
+  function animFF(c, W, H, fps, off, s0, s1) {
+    const d = durAnim(c), L = len(c), out = [], one = (k, u) => { const v = `(1-pow(1-clip(${u}\\,0\\,1)\\,3))`;
+      if (k === 'direita') out.push(`pad=${W * 2}:${H}:${W}:0:black,crop=${W}:${H}:x=${W}*${v}:y=0`);
+      else if (k === 'esquerda') out.push(`pad=${W * 2}:${H}:0:0:black,crop=${W}:${H}:x=${W}*(1-${v}):y=0`);
+      else if (k === 'baixo') out.push(`pad=${W}:${H * 2}:0:${H}:black,crop=${W}:${H}:x=0:y=${H}*${v}`);
+      else if (k === 'zoom') out.push(`zoompan=z=1.4-0.4*${v.replace(/\bt\b/g, `(on/${fps}+${r3(off)})`)}:x=iw/2-iw/zoom/2:y=ih/2-ih/zoom/2:d=1:s=${W}x${H}:fps=${fps}`, `setpts=N/${fps}/TB+${r3(off)}/TB`); };
+    if (c.ain && s0 < d) c.ain === 'some' ? out.push(`fade=t=in:st=0:d=${r3(d)}`) : one(c.ain, `t/${r3(d)}`);
+    if (c.aout && s1 > L - d) c.aout === 'some' ? out.push(`fade=t=out:st=${r3(L - d)}:d=${r3(d)}`) : one(c.aout, `(${r3(L)}-t)/${r3(d)}`);
+    return out.length ? [`setpts=PTS+${r3(off)}/TB`, ...out, 'setsar=1', `setpts=PTS-${r3(off)}/TB`] : [];
+  }
+
   /* ---------- renderização ---------- */
   function ratioOf(p) {
     const r = p.out.ratio;
@@ -229,13 +291,14 @@
     if (m && p.out.ratio === 'orig') q = Math.min(q, Math.max(240, m));
     return r <= 1 ? [even(q), even(q / r)] : [even(q * r), even(q)];
   }
-  function fit(p, c, W, H, tag, force) {
+  function fit(p, c, W, H, tag, force, tom) {
+    tom = tom || ''; const chao = (p.out.bgc || '#000000').replace('#', '0x');
     const m = force || p.out.fit, z = c.zoom || 1, x = r3(c.x == null ? 0.5 : c.x), y = r3(c.y == null ? 0.5 : c.y);
     const w = even(W * z), h = even(H * z), inner = `crop=min(iw\\,${W}):min(ih\\,${H}):(iw-ow)*${x}:(ih-oh)*${y}`;
-    if (m === 'corta') return `scale=${w}:${h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${W}:${H}:(iw-ow)*${x}:(ih-oh)*${y},setsar=1`;
-    if (m === 'preto') return `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,${inner},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1`;
+    if (m === 'corta') return `scale=${w}:${h}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${W}:${H}:(iw-ow)*${x}:(ih-oh)*${y},setsar=1${tom}`;
+    if (m === 'preto') return `scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,${inner}${tom},pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=${chao},setsar=1`;
     const sw = even(W / 8), sh = even(H / 8);
-    return `split[${tag}b][${tag}f];[${tag}b]scale=${sw}:${sh}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${sw}:${sh},gblur=sigma=5,eq=brightness=-0.12,scale=${W}:${H},setsar=1[${tag}B];[${tag}f]scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,${inner},setsar=1[${tag}F];[${tag}B][${tag}F]overlay=(W-w)/2:(H-h)/2`;
+    return `split[${tag}b][${tag}f];[${tag}b]scale=${sw}:${sh}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${sw}:${sh},gblur=sigma=5,eq=brightness=-0.12,scale=${W}:${H},setsar=1[${tag}B];[${tag}f]scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,${inner},setsar=1[${tag}F];[${tag}B][${tag}F]overlay=(W-w)/2:(H-h)/2${tom}`;
   }
   /* trechos contínuos em quadros inteiros, quebrados onde uma sobreposição começa ou termina */
   function segments(p, fps) {
@@ -265,7 +328,7 @@
     segs.forEach((s, n) => {
       const N = s.f1 - s.f0, d = N / fps, c = s.clip, sp = c.speed || 1, src = p.src[c.src], o = s.over, os = o && p.src[o.src], full = o && (o.mode || 'cheia') === 'cheia';
       const tail = `,tpad=stop_mode=clone:stop_duration=2`, inn = [], g = [];
-      const main = (k, w, h, tag, f) => `[${k}:v:0]setpts=(PTS-STARTPTS)/${sp},fps=${fps}${tail},${fit(p, c, w, h, tag, f)}`;
+      const main = (k, w, h, tag, f) => `[${k}:v:0]setpts=(PTS-STARTPTS)/${sp},fps=${fps}${tail},${c.flip ? 'hflip,' : ''}${fit(p, c, w, h, tag, f, cor(c))}`;
       const ov = (k, f) => `[${k}:v:0]setpts=PTS-STARTPTS,fps=${fps}${tail},${f}`;
       if (full) { inn.push(...input(os, s.oin, d, fps)); g.push(ov(0, fit(p, { zoom: o.zoom, x: o.x, y: o.y }, W, H, 'o')) + '[v]'); }
       else {
@@ -278,6 +341,10 @@
         }
       }
       const post = [], n6 = Math.min(Math.round(fps * 0.2), N), col = p.out.trans === 'branco' ? 'white' : 'black';
+      if (!full) {
+        const ef = c.efx && EFEITOS[c.efx] && EFEITOS[c.efx][1](W, H); if (ef) post.push(ef);
+        const s0 = (s.in - c.a) / sp; post.push(...animFF(c, W, H, fps, s0, s0, s0 + d));
+      }
       if (p.out.trans !== 'seco') {
         if (s.first && s.i > 0) post.push(`fade=t=in:s=0:n=${n6}:c=${col}`);
         if (s.last && s.i < p.clips.length - 1) post.push(`fade=t=out:s=${N - n6}:n=${n6}:c=${col}`);
@@ -352,6 +419,6 @@
     return { dur: img ? 0 : r3(+F.duration || +(v && v.duration) || +(a && a.duration) || 0), w, h, fps: d ? n / d : 30, audio: !!a, img, video: !!v, codec: v && v.codec_name };
   }
 
-  const api = { uid, clamp, fmt, parseTime, newProject, mkClip, len, total, starts, at, split, insertAt, removeClip, removeRange, setTrim, setSpeed, chop, ripple, parseSilence, silenceCuts, applyCuts, parseWhisper, snapWords, usedRanges, mergeWords, lines, editLine, srt, ass, FONTS, capPx, txtPx, ratioOf, dims, segments, render, only, ytArgs, findUrl, previewUrl, probe, MIN };
+  const api = { uid, clamp, fmt, parseTime, newProject, mkClip, len, total, starts, at, split, insertAt, removeClip, removeRange, setTrim, setSpeed, chop, ripple, parseSilence, silenceCuts, applyCuts, parseWhisper, snapWords, usedRanges, mergeWords, lines, editLine, addCues, parseCues, FILTROS, EFEITOS, ANIM, anim, css, srt, ass, FONTS, capPx, txtPx, ratioOf, dims, segments, render, only, ytArgs, findUrl, previewUrl, probe, MIN };
   if (typeof module !== 'undefined') module.exports = api; else root.C = api;
 })(this);

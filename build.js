@@ -1,4 +1,5 @@
 /* dist/site: site estático completo. dist/app: páginas que vão dentro do APK. */
+if (process.env.WORKERS_CI) { console.log('Na Cloudflare não há o que gerar: o Worker busca o site pronto na branch "site".'); process.exit(0); }
 const fs = require('fs'), path = require('path'), v = require('./package.json'), D = 'dist', nm = p => path.join('node_modules', p);
 fs.rmSync(D + '/site', { recursive: true, force: true }); fs.rmSync(D + '/app', { recursive: true, force: true });
 const base = f => !/^web\/(w|sw\.js|manifest\.json)/.test(f.replace(/\\/g, '/'));

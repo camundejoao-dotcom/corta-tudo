@@ -18,9 +18,9 @@ O YouTube costuma bloquear servidores em nuvem. Por isso o download pelo site po
 
 ## Site
 
-[![Publicar na Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/camundejoao-dotcom/corta-tudo/tree/main/site)
+[![Publicar na Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/camundejoao-dotcom/corta-tudo)
 
-A pasta `site/` tem um Worker pequeno que entrega o site direto da branch `site`. Ele é publicado uma vez só; depois, `dev/publica-site.sh` envia a versão nova e o site se atualiza em cerca de um minuto.
+`site/src/index.js` é um Worker pequeno (configurado em `wrangler.jsonc`) que entrega o site direto da branch `site`. Ele é publicado uma vez só; depois, `dev/publica-site.sh` envia a versão nova e o site se atualiza em cerca de um minuto.
 
 No computador: `npm install && npm run build` gera `dist/site`, que também serve em qualquer hospedagem estática.
 

@@ -163,7 +163,7 @@ final class Motor {
     static void diaria() { if (System.currentTimeMillis() - prefs().getLong("ytd", 0) > 86400000L) try { atualizaYt(); } catch (Exception e) { } }
 
     /* ---------- arquivos ---------- */
-    private static String sha(File f) throws Exception { MessageDigest d = MessageDigest.getInstance("SHA-256"); try (InputStream i = new FileInputStream(f)) { byte[] b = new byte[1 << 16]; int r; while ((r = i.read(b)) > 0) d.update(b, 0, r); } StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); return s.toString(); }
+    static String sha(File f) throws Exception { MessageDigest d = MessageDigest.getInstance("SHA-256"); try (InputStream i = new FileInputStream(f)) { byte[] b = new byte[1 << 16]; int r; while ((r = i.read(b)) > 0) d.update(b, 0, r); } StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); return s.toString(); }
     static String le(File f) throws IOException { try (InputStream i = new FileInputStream(f)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); copia(i, o, null); return o.toString("UTF-8"); } }
     static void escreve(File f, String s) throws IOException { f.getParentFile().mkdirs(); File t = new File(f.getPath() + "~"); try (OutputStream o = new FileOutputStream(t)) { o.write(s.getBytes(StandardCharsets.UTF_8)); } if (!t.renameTo(f)) throw new IOException("Não deu para gravar."); }
     static void copia(InputStream i, OutputStream o, Controle c) throws IOException { byte[] b = new byte[1 << 16]; int r; while ((r = i.read(b)) > 0) { if (c != null && c.off) throw new InterruptedIOException(); o.write(b, 0, r); } }

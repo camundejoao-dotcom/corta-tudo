@@ -4,6 +4,7 @@ fs.rmSync(D + '/site', { recursive: true, force: true }); fs.rmSync(D + '/app', 
 const base = f => !/^web\/(w|sw\.js|manifest\.json)/.test(f.replace(/\\/g, '/'));
 fs.cpSync('web', D + '/app', { recursive: true, filter: base }); fs.cpSync('web', D + '/site', { recursive: true, filter: f => !f.endsWith('.src.js') });
 let h = fs.readFileSync(D + '/app/index.html', 'utf8').replace(/<link rel="manifest"[^>]*>/, ''); fs.writeFileSync(D + '/app/index.html', h);
+for (const x of ['app', 'site']) { const f = D + '/' + x + '/index.html'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<script src="core.js">', `<script>window.CT_VERSAO = '${v.version}'</script><script src="core.js">`)); }
 fs.writeFileSync(D + '/site/sw.js', fs.readFileSync('web/sw.js', 'utf8').replace('VERSAO', v.version + '-' + Date.now().toString(36)));
 /* na Vercel e no servidor.py o download fica no mesmo endereço do site */
 if (process.env.VERCEL) { const f = D + '/site/index.html'; fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('<script src="core.js">', '<script>window.CT_SERVIDOR = location.origin</script><script src="core.js">')); }

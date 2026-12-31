@@ -30,6 +30,15 @@ No computador: `pip install -r requirements.txt && VERCEL=1 npm run build && SEN
 2. `android/motor.py` junta Python, yt-dlp e FFmpeg em um pacote enxuto.
 3. `android/build.sh` gera `dist/corta-tudo.apk`.
 
+### Atualizações
+
+O aplicativo procura versões novas na branch `download` ao abrir, no máximo uma vez por hora, e mostra um aviso com o botão Atualizar. Só aceita o que estiver assinado com a chave do APK.
+
+- **Mudou só `web/`:** o app troca as páginas e reinicia, sem instalar nada.
+- **Mudou a parte Android:** o app baixa o APK e instala por cima; o Android pode pedir uma confirmação.
+
+Para publicar: aumente `version` e `build` no `package.json`, rode `android/build.sh` e depois `android/pacote.sh PASTA "O que mudou" APK_MINIMO`, e envie a pasta para a branch `download`. O yt-dlp se atualiza sozinho, uma vez por dia.
+
 O início de cada arquivo diz o que ele precisa. A chave de assinatura nunca vai para o repositório.
 
 ## Testes

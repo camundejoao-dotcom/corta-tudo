@@ -3,13 +3,14 @@ package br.cortatudo.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.*;
-import android.content.pm.PackageManager;
+import android.content.pm.*;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
-import android.provider.OpenableColumns;
+import android.provider.*;
 import android.webkit.*;
 import java.io.*;
+import java.security.cert.CertificateFactory;
 import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
@@ -18,6 +19,7 @@ public class Main extends Activity {
     static volatile boolean visivel;
     private WebView w; private final Handler ui = new Handler(Looper.getMainLooper()); private final ExecutorService ex = Executors.newCachedThreadPool(), leve = Executors.newSingleThreadExecutor();
     private int escolha; private Intent pendente; private boolean iniciado; private static boolean limpo;
+    private static Atualiza at; private static JSONObject nova; private static long visto; private static boolean baixando; private boolean emUso;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); Motor.pastas(this); w = new WebView(this); w.setBackgroundColor(0xff0c1512); setContentView(w);
@@ -25,18 +27,53 @@ public class Main extends Activity {
         s.setAllowFileAccess(true); s.setAllowFileAccessFromFileURLs(true); /* só a página embutida é carregada; ela lê os vídeos do próprio app */
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+            /* uma atualização que não termina de abrir é descartada e volta a versão do APK */
+            @Override public void onPageFinished(WebView v, String u) { if (emUso) v.evaluateJavascript("!!window.ctOk", r -> { if (!"true".equals(r) && w != null) { at.descarta(); abre(); } }); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { recreate(); return true; }
         });
         w.addJavascriptInterface(this, "Android"); Tarefas.ouvinte = j -> evento("job", j.toString());
         if (!limpo) { limpo = true; if (Tarefas.todas.isEmpty()) { Motor.apaga(Motor.tmp); Motor.tmp.mkdirs(); } }
-        pendente = getIntent(); w.loadUrl("file:///android_asset/index.html");
+        if (at == null) try {
+            PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+            at = new Atualiza(new File(getFilesDir(), "web"), p.versionCode, CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(p.signatures[0].toByteArray())).getPublicKey()); at.limpa(); File[] l = velhos(); if (l != null) for (File f : l) f.delete();
+        } catch (Exception e) { at = null; }
+        Instala.aviso = m -> evento("instala", JSONObject.quote(m)); pendente = getIntent(); abre();
         ex.execute(() -> { try { Motor.prepara(); Motor.diaria(); } catch (Exception e) { evento("motor", JSONObject.quote(String.valueOf(e.getMessage()))); } });
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); pendente = i; if (iniciado) compartilhado(); }
-    @Override protected void onStart() { super.onStart(); visivel = true; }
+    @Override protected void onStart() { super.onStart(); visivel = true; if (at != null && System.currentTimeMillis() - visto > 3600000L) { visto = System.currentTimeMillis(); ex.execute(() -> { try { procura(); retoma(); } catch (Exception e) { visto = 0; } }); } }
+    @Override protected void onResume() { super.onResume(); retoma(); }
     @Override protected void onStop() { visivel = false; super.onStop(); }
-    @Override protected void onDestroy() { Tarefas.ouvinte = null; if (w != null) { w.destroy(); w = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { Tarefas.ouvinte = null; Instala.aviso = null; if (w != null) { w.destroy(); w = null; } super.onDestroy(); }
     @Override public void onBackPressed() { if (iniciado) evento("back", "null"); else super.onBackPressed(); }
+
+    /* ---------- atualização ---------- */
+    /** APKs baixados que já foram instalados. */
+    private File[] velhos() { return getCacheDir().listFiles((d, n) -> n.matches("app-\\d{1,9}\\.apk(\\.parte)?") && Integer.parseInt(n.replaceAll("\\D", "")) <= at.apk); }
+    private void abre() { iniciado = false; File f = at == null ? null : at.pagina(); emUso = f != null; w.loadUrl(f == null ? "file:///android_asset/index.html" : Uri.fromFile(f).toString()); }
+    private JSONObject procura() throws Exception {
+        synchronized (at) { Atualiza.Nova n = at.procura(Atualiza.BASE); if (n != null) nova = new JSONObject().put("v", n.v).put("apk", n.apk).put("nome", n.nome).put("nota", n.nota).put("sha", n.sha); }
+        if (nova != null) evento("nova", nova.toString()); return nova;
+    }
+    private boolean podeInstalar() { return Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls(); }
+    /** Volta da tela de permissão. Alguns Androids fecham o app ao liberar, por isso o pedido fica guardado. */
+    private void retoma() {
+        if (nova == null || !nova.optBoolean("apk") || System.currentTimeMillis() - Motor.prefs().getLong("querApk", 0) > 600000L) return;
+        Motor.prefs().edit().remove("querApk").apply();
+        if (!podeInstalar()) { evento("instala", "\"\""); return; }
+        ex.execute(() -> { try { instala(); } catch (Exception e) { evento("instala", JSONObject.quote(String.valueOf(e.getMessage()))); } });
+    }
+    private void instala() throws Exception {
+        JSONObject n = nova; if (n == null || !n.getBoolean("apk")) throw new IOException("Nada para instalar.");
+        if (Tarefas.ocupado()) throw new IOException("Espere os downloads e exportações terminarem.");
+        synchronized (Main.class) { if (baixando) return; baixando = true; }
+        try {
+            File f = new File(getCacheDir(), "app-" + n.getInt("v") + ".apk"); String sha = n.getString("sha"); final long[] u = {0};
+            if (!f.exists() || !sha.equals(Motor.sha(f))) { f.delete(); Motor.baixa(Atualiza.BASE + "corta-tudo.apk?" + n.getInt("v"), f, x -> { long t = SystemClock.elapsedRealtime(); if (t - u[0] > 250) { u[0] = t; evento("baixando", String.valueOf(x)); } }, null); }
+            if (!sha.equals(Motor.sha(f))) { f.delete(); throw new IOException("O arquivo veio incompleto. Tente de novo em alguns minutos."); }
+            evento("baixando", "1"); if (Tarefas.ocupado()) throw new IOException("Espere os downloads e exportações terminarem."); Instala.instala(this, f);
+        } finally { baixando = false; }
+    }
 
     private void js(String s) { ui.post(() -> { if (w != null) w.evaluateJavascript(s, null); }); }
     private void evento(String n, String j) { js("window.__ev&&__ev('" + n + "'," + j + ")"); }
@@ -52,7 +89,13 @@ public class Main extends Activity {
     private Object faz(final int id, String m, final JSONObject a) throws Exception {
         switch (m) {
             case "init": return new JSONObject().put("tmp", Motor.tmp.getPath()).put("media", Motor.media.getPath()).put("fonts", Motor.fontes.getPath());
-            case "boot": iniciado = true; ui.post(this::compartilhado); return null;
+            case "boot": iniciado = true; ui.post(this::compartilhado); if (nova != null) evento("nova", nova.toString()); return null;
+            case "procura": { if (at == null) throw new IOException("Não deu para conferir a assinatura do app."); JSONObject n = procura(); visto = System.currentTimeMillis(); return n; }
+            case "reinicia": ui.post(() -> { if (nova != null && !nova.optBoolean("apk")) nova = null; if (w != null) abre(); }); return null;
+            case "instala":
+                if (podeInstalar()) instala();
+                else ui.post(() -> { Motor.prefs().edit().putLong("querApk", System.currentTimeMillis()).commit(); try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException e) { Motor.prefs().edit().remove("querApk").apply(); evento("instala", JSONObject.quote("Libere “instalar apps desconhecidos” para o Corta Tudo nos ajustes do Android.")); } });
+                return null;
             case "info": {
                 Motor.Saida s = Motor.roda("yt", Arrays.asList("-J", "--flat-playlist", "--no-playlist", "-I", "1:300", "--no-warnings", "--", a.getString("url")), null, null);
                 if (s.code != 0 || s.out.trim().isEmpty()) throw new IOException(Tarefas.erroYt(s.err)); return new JSONObject(s.out);

@@ -32,6 +32,7 @@ public class Tarefas extends Service {
         try { Intent i = new Intent(app, Tarefas.class); if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(i); else app.startService(i); } catch (RuntimeException e) { /* sem serviço a tarefa ainda roda com o app aberto */ }
         fila.execute(() -> { PowerManager.WakeLock w = ((PowerManager) app.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ct:t"); w.acquire(4 * 3600000L); try { roda(app, t); } finally { if (w.isHeld()) w.release(); synchronized (trava) { if (--ativas == 0 && eu != null) eu.fim(t); } } });
     }
+    static boolean ocupado() { synchronized (trava) { return ativas > 0; } }
     static void cancela(String id) { T t = todas.get(id); if (t != null) t.ctl.cancela(); }
     private static void avisa(T t) { Ouvinte o = ouvinte; if (o != null) o.muda(t.json()); }
 

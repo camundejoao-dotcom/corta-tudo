@@ -145,9 +145,19 @@ async function ajustes() {
   sheet('Ajustes', B.web ? [
     bloco('Servidor de download', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'Só a aba Baixar usa. A edição acontece toda neste navegador e nenhum vídeo seu sai do aparelho.'), el('input', { type: 'url', placeholder: window.CT_SERVIDOR || 'https://…', value: LS.get('srv', ''), 'aria-label': 'Endereço do servidor', onchange: e => LS.set('srv', e.target.value.trim().replace(/\/$/, '')) }), el('input', { type: 'password', style: 'margin-top:8px', placeholder: 'Senha do servidor', 'aria-label': 'Senha do servidor', value: LS.get('senha', ''), onchange: e => LS.set('senha', e.target.value) }))] : [
     bloco('Instagram', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'Muitos posts só abrem com login. Você entra na página do próprio Instagram, e a senha não passa pelo app. Se for baixar muita coisa, prefira uma conta secundária: o Instagram pode bloquear contas com uso automático.'), st.ig ? el('button', { onclick: async () => { await B.call('logout'); ajustes(); } }, 'Sair do Instagram') : el('button', { onclick: () => { closeSheet(); B.call('login'); } }, 'Entrar no Instagram')),
+    bloco('Aplicativo', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'Versão ' + window.CT_VERSAO + '. Quando sai uma nova, o aviso aparece na tela inicial.'), el('button', { onclick: procuraNova }, 'Procurar atualização')),
     bloco('Motor de download', el('p', { className: 'mu', style: 'margin-bottom:10px' }, 'yt-dlp ' + st.yt + '. Ele se atualiza sozinho uma vez por dia.'), el('button', { onclick: updateYt }, 'Atualizar'))]
     .concat(bloco('Modelos de legenda no aparelho', st.models.length ? st.models.map(m => el('div', { className: 'row' }, el('span', { className: 'g' }, m.name + (m.size ? ' · ' + mb(m.size) : '')), el('button', { className: 'lk x', onclick: async () => { await B.call('delModel', { name: m.name }); ajustes(); } }, 'Apagar'))) : el('p', { className: 'mu' }, 'Nenhum. O modelo é baixado na primeira vez que você gera uma legenda.')), el('p', { className: 'mu' }, 'Baixe e publique só o que você tem direito de usar.')));
 }
+/* ---------- atualização ---------- */
+function faixa(txt, bot, f) { $('#nova').hidden = false; $('#nova').replaceChildren(el('div', {}, el('b', {}, txt[0]), el('div', { className: 'mu' }, txt[1])), bot ? el('button', { className: 'pri x', onclick: f }, bot) : ''); }
+let nv = null;
+const mostraNova = () => { if (nv) faixa(['O app foi atualizado', nv.nota || 'Versão ' + nv.nome], 'Atualizar', () => { if (!nv.apk) return B.call('reinicia'); faixa(['Atualizando', 'Preparando o download'], ''); B.call('instala').catch(e => { mostraNova(); toast(e.message, 6000); }); }); };
+B.on('nova', n => { nv = n; mostraNova(); });
+B.on('baixando', x => faixa(['Atualizando', x < 1 ? 'Baixando ' + Math.floor(x * 100) + '%' : 'Instalando. O app fecha sozinho; é só abrir de novo.'], ''));
+B.on('instala', m => { mostraNova(); if (m) toast(m, 6000); });
+async function procuraNova() { toast('Procurando…', 6e4); try { const n = await B.call('procura'); if (n || nv) { toast('Há uma versão nova.', 2000); closeSheet(); } else toast('Você já tem a versão mais nova.'); } catch (e) { toast('Não deu para procurar. Confira a internet.'); } }
+if (B.web && navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => faixa(['O site foi atualizado', 'Recarregue para usar a versão nova.'], 'Atualizar', () => location.reload()));
 $('#bAjustes').onclick = ajustes;
 B.on('motor', m => toast(m, 8000));
 B.on('share', s => { const u = C.findUrl(s.text); if (s.path) newFrom([s]); else if (u) { if (window.leaveEditor) leaveEditor(); tab('Baixar'); find(u); } });

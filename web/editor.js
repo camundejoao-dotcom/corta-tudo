@@ -244,3 +244,4 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && !ed.hidden) { stop(); save(true); } });
   window.__ed = { get p() { return p; }, get t() { return t; }, seek, edit };
 })();
+window.ctOk = true; /* o app só mantém uma atualização que chega até aqui */

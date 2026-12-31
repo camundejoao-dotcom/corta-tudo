@@ -5,7 +5,7 @@ if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = func
 const B = (() => {
   const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); }, emit = (n, d) => (ev[n] || []).forEach(f => f(d));
   if (window.Android) {
-    let n = 0; const w = new Map();
+    let n = Date.now() % 1e6 * 1000; /* respostas de antes de um reinício não podem cair nas chamadas novas */ const w = new Map();
     window.__cb = (id, ok, v) => { const c = w.get(id); w.delete(id); if (c) ok ? c[0](v) : c[1](new Error(v || 'Falhou')); };
     window.__ev = emit;
     const call = (m, a) => new Promise((ok, no) => { const id = ++n; w.set(id, [ok, no]); Android.call(id, m, JSON.stringify(a || {})); });

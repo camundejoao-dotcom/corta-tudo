@@ -2,5 +2,9 @@
   "name": "corta-tudo",
   "main": "site/src/index.js",
   "compatibility_date": "2025-06-01",
-  "workers_dev": true
+  "workers_dev": true,
+  // legendas: o Whisper Máximo da Cloudflare e o contador da cota diária
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "COTA", "class_name": "Cota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Cota"] }]
 }

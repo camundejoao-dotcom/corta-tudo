@@ -1,10 +1,13 @@
 // Entrega o site do Corta Tudo direto da branch "site" do GitHub. Publicar uma versão nova lá já atualiza o site: não precisa mexer aqui de novo.
+import { DurableObject } from 'cloudflare:workers';
+import { legenda, conta } from './legenda.js';
 const RAIZ = 'https://raw.githubusercontent.com/camundejoao-dotcom/corta-tudo/';
 const NPM = 'https://cdn.jsdelivr.net/npm/';
 const TIPO = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', wasm: 'application/wasm', svg: 'image/svg+xml', png: 'image/png', ttf: 'font/ttf', woff2: 'font/woff2' };
 
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
+    if (new URL(req.url).pathname === '/legenda') return legenda(req, env);
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
     let p = new URL(req.url).pathname; if (p === '/') p = '/index.html';
     const tipo = TIPO[p.split('.').pop()];
@@ -21,3 +24,8 @@ export default {
     } catch { return new Response('O site está indisponível agora. Tente de novo em um minuto.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }); }
   }
 };
+
+/** Quantos segundos de legenda já foram usados hoje. Zera sozinho quando o dia (UTC) vira. */
+export class Cota extends DurableObject {
+  async usa(dia, quem, s) { const c = await this.ctx.storage.get('c') || {}, r = conta(c, dia, quem, s); if (!r) await this.ctx.storage.put('c', c); return r; }
+}

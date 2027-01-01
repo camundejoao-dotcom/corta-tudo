@@ -69,7 +69,7 @@ function renderInfo() {
     LS.set('dl', dl); const a = dl.audio;
     opts.replaceChildren(...[
       bloco('Formato', chips((a ? ['mp3', 'm4a', 'opus', 'wav'] : B.web ? ['mp4', 'mkv'] : ['mp4', 'mkv', 'webm', 'mov']).map(x => [x, { webm: 'WebM', opus: 'Opus' }[x] || x.toUpperCase()]), a ? dl.aext : dl.ext, v => { dl[a ? 'aext' : 'ext'] = v; LS.set('dl', dl); })),
-      !a && bloco('Qualidade', chips([[0, 'A melhor'], [2160, '4K'], [1080, '1080p'], [720, '720p'], [540, '540p'], [360, '360p']], dl.res, v => { dl.res = v; LS.set('dl', dl); }), trecho && el('p', { className: 'mu', style: 'margin-top:8px' }, 'Em trechos, “A melhor” vai até 1080p. O 4K demora bem mais, porque o corte é processado no aparelho.')),
+      !a && bloco('Qualidade', chips([[0, 'A melhor'], [2160, '4K'], [1080, '1080p'], [720, '720p'], [540, '540p'], [360, '360p']], dl.res, v => { dl.res = v; LS.set('dl', dl); }), trecho && el('p', { className: 'mu', style: 'margin-top:8px' }, 'Em trechos, “A melhor” vai até 1080p. O 4K demora bem mais, porque precisa ser refeito no aparelho.')),
       !a && !B.web && bloco('Legenda dentro do vídeo', el('select', { onchange: e => { dl.subs = e.target.value; LS.set('dl', dl); } }, ...[['', 'Sem legenda'], ['pt.*', 'Português'], ['en.*', 'Inglês'], ['es.*', 'Espanhol']].map(([v, t]) => el('option', { value: v, selected: v === dl.subs }, t))))].filter(Boolean));
     go.textContent = (a ? 'Baixar áudio' : 'Baixar vídeo') + (trecho ? ' (' + C.fmt(trecho[1] - trecho[0], 1) + ')' : '');
   };
@@ -100,6 +100,7 @@ function renderList() {
 }
 function download(edit) { start({ url: info.webpage_url || url, title: info.title, info }, trecho && trecho.slice(), edit); toast(edit ? 'Baixando. O editor abre quando terminar.' : 'Baixando.'); listBox.scrollIntoView({ behavior: 'smooth' }); }
 async function start(it, cut, edit) {
+  if (cut && it.info && it.info.duration && cut[0] < .3 && cut[1] > it.info.duration - .6) cut = null;
   const id = C.uid(), audio = dl.audio && !edit, dir = (edit ? B.info.media : B.info.tmp) + '/' + id;
   const o = { dir, url: it.url, audio, ext: audio ? dl.aext : edit ? 'mp4' : dl.ext, res: edit ? Math.min(dl.res || 1080, 1080) : dl.res, subs: edit || audio ? '' : dl.subs, arq: it.info && it.info._arq, a: cut ? cut[0] : null, b: cut ? cut[1] : null };
   const meta = { k: 'dl', edit, dir, title: it.title || 'Vídeo', ext: o.ext, a: o.a };

@@ -392,14 +392,14 @@
     const a = ['--no-playlist', '--newline', '--no-mtime', '--no-part', '--windows-filenames', '-o', o.dir + '/%(title).70B.%(ext)s'];
     if (o.cookies) a.push('--cookies', o.cookies);
     const sec = o.a != null;
-    if (sec) a.push('--download-sections', `*${r3(o.a)}-${r3(o.b)}`, '--force-keyframes-at-cuts');
+    if (sec) a.push('--download-sections', `*${r3(o.a)}-${r3(o.b)}`);
     if (o.audio) { a.push('-f', 'ba/b', '-x', '--audio-format', o.ext, '--audio-quality', '0'); if (!sec) a.push('--embed-metadata'); }
     else {
-      const res = o.res ? 'res:' + o.res : sec ? 'res:1080' : 'res'; /* trecho é reprocessado no aparelho: 4K só se a pessoa pedir */
-      const ext = sec && o.ext === 'webm' ? 'mp4' : o.ext;
+      const res = o.res ? 'res:' + o.res : sec ? 'res:1080' : 'res'; /* acima disso não há h264 e o trecho precisa ser recodificado no aparelho */
+      const ext = sec ? 'mp4' : o.ext; /* o ct.py acerta o começo do trecho e troca o formato no fim */
       if (ext === 'webm') a.push('-f', 'bv*[ext=webm]+ba[ext=webm]/bv*+ba/b', '-S', res, '--merge-output-format', 'webm/mkv', '--recode-video', 'webm');
       else a.push('-f', 'bv*+ba/b', '-S', res + (ext === 'mkv' ? '' : ',vcodec:h264,acodec:m4a'), '--merge-output-format', ext, '--remux-video', ext);
-      if (sec) a.push('--downloader-args', 'ffmpeg_o:-c:v libx264 -preset veryfast -crf 19 -pix_fmt yuv420p -c:a aac -b:a 192k');
+      if (sec) a.push('--ct-corte', o.ext === 'mkv' ? 'mkv' : 'mp4');
       if (o.subs) a.push('--write-subs', '--write-auto-subs', '--sub-langs', o.subs, '--embed-subs', '--ignore-errors');
     }
     if (o.arq) a.push('--load-info-json', o.arq, '--ct-url', o.url); /* quem escolhe é o ct.py */ else a.push('--', o.url);

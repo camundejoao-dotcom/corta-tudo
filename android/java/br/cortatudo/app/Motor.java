@@ -23,7 +23,7 @@ final class Motor {
 
     static File base, bin, lib, tmp, media, proj, modelos, fontes, cookies;
     private static File ytdlp;
-    private static Context app;
+    static Context app;
     private static boolean pronto;
 
     static void pastas(Context c) {
@@ -80,12 +80,10 @@ final class Motor {
     static Saida roda(String b, List<String> args, final Linha linha, Controle ctl) throws IOException, InterruptedException {
         prepara();
         if (ctl != null && ctl.off) throw new InterruptedException();
-        ProcessBuilder pb = new ProcessBuilder(comando(b, args)); Map<String, String> e = pb.environment();
-        String usr = new File(base, "usr").getPath();
-        e.put("LD_LIBRARY_PATH", usr + "/lib"); e.put("PYTHONHOME", usr); e.put("SSL_CERT_FILE", usr + "/etc/tls/cert.pem"); e.put("HOME", base.getPath()); e.put("TMPDIR", tmp.getPath());
-        e.put("PATH", bin + ":" + System.getenv("PATH")); e.put("FONTCONFIG_FILE", base + "/fonts.conf"); e.put("PYTHONIOENCODING", "utf-8"); e.put("CT_ZIP", ytdlp.getPath());
-        tmp.mkdirs(); pb.directory(tmp);
-        final Process p = pb.start(); if (ctl != null) { ctl.p = p; if (ctl.off) mata(p); }
+        Process r = b.equals("yt") && !args.contains("--ct-prepara") ? pega() : null; final Process p;
+        if (r != null) { p = r; OutputStream o = p.getOutputStream(); String[] c = comando(b, args); o.write((new org.json.JSONArray(Arrays.asList(c).subList(2, c.length)) + "\n").getBytes(StandardCharsets.UTF_8)); o.flush(); }
+        else p = abre(comando(b, args));
+        if (ctl != null) { ctl.p = p; if (ctl.off) mata(p); }
         p.getOutputStream().close();
         final StringBuilder err = new StringBuilder(); final boolean limita = linha != null;
         Thread t = new Thread(() -> leitura(p.getErrorStream(), err, linha, true)); t.start();
@@ -94,13 +92,34 @@ final class Motor {
         if (ctl != null) { ctl.p = null; if (ctl.off) throw new InterruptedException(); }
         return s;
     }
+
+    /* ---------- yt-dlp já aberto, à espera do link: abrir o Python e carregar tudo custa segundos no celular ---------- */
+    private static Process reserva; private static String reservaK;
+    private static String chaveYt() { return ytdlp.lastModified() + "." + ytdlp.length(); }
+    private static boolean vivo(Process p) { try { p.exitValue(); return false; } catch (IllegalThreadStateException e) { return true; } }
+    static synchronized void reserva() {
+        try {
+            prepara(); if (reserva != null && vivo(reserva) && chaveYt().equals(reservaK)) return;
+            if (reserva != null) reserva.destroy(); reserva = null; String k = chaveYt();
+            reserva = abre(new String[]{new File(lib, "libpython.so").getPath(), new File(base, "ct.py").getPath(), "--ct-espera"}); reservaK = k;
+        } catch (Exception e) { reserva = null; }
+    }
+    private static synchronized Process pega() { Process p = reserva; reserva = null; if (p == null) return null; if (vivo(p) && chaveYt().equals(reservaK)) return p; p.destroy(); return null; }
+
+    private static Process abre(String[] cmd) throws IOException {
+        ProcessBuilder pb = new ProcessBuilder(cmd); Map<String, String> e = pb.environment();
+        String usr = new File(base, "usr").getPath();
+        e.put("LD_LIBRARY_PATH", usr + "/lib"); e.put("PYTHONHOME", usr); e.put("SSL_CERT_FILE", usr + "/etc/tls/cert.pem"); e.put("HOME", base.getPath()); e.put("TMPDIR", tmp.getPath());
+        e.put("PATH", bin + ":" + System.getenv("PATH")); e.put("FONTCONFIG_FILE", base + "/fonts.conf"); e.put("PYTHONIOENCODING", "utf-8"); e.put("CT_ZIP", ytdlp.getPath());
+        e.put("CT_JS", "1"); tmp.mkdirs(); pb.directory(tmp); return pb.start();
+    }
     private static void leitura(InputStream i, StringBuilder b, Linha l, boolean limita) {
         try (Reader r = new BufferedReader(new InputStreamReader(i, StandardCharsets.UTF_8), 1 << 14)) {
             StringBuilder ln = new StringBuilder(); int c;
             while ((c = r.read()) != -1) {
                 b.append((char) c);
                 if (limita && b.length() > 400000) b.delete(2000, 200000);
-                if (c == '\n' || c == '\r') { if (l != null && ln.length() > 0) l.le(ln.toString()); ln.setLength(0); } else ln.append((char) c);
+                if (c == '\n' || c == '\r') { if (ln.length() > 8 && ln.charAt(0) == '[' && ln.indexOf("[ct-js] ") == 0) { Js.atende(new File(ln.substring(8))); b.setLength(Math.max(0, b.length() - ln.length() - 1)); } else if (l != null && ln.length() > 0) l.le(ln.toString()); ln.setLength(0); } else ln.append((char) c);
             }
         } catch (IOException e) { /* o processo foi encerrado */ }
     }

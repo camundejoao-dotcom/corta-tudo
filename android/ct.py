@@ -58,14 +58,52 @@ def servidor(ydl, fontes):
                     return
     s = ThreadingHTTPServer(('127.0.0.1', 0), H); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start(); return s.server_address[1]
 
+def js_rapido():
+    """Passa os desafios do YouTube ao motor do WebView (Js.java). O QuickJS fica de reserva."""
+    try: from yt_dlp.extractor.youtube.jsc._builtin.quickjs import QuickJSJCP as Q
+    except Exception: return
+    import json, tempfile
+    lento = Q._run_js_runtime
+    def roda(self, codigo):
+        f, n = tempfile.mkstemp('.js', 'ct-'); r = n + '.r'
+        try:
+            with os.fdopen(f, 'w', encoding='utf-8') as h: h.write(codigo)
+            print(f'[ct-js] {n}', file=sys.stderr, flush=True); fim = time.time() + 65
+            while time.time() < fim:
+                if os.path.exists(r):
+                    with open(r, encoding='utf-8') as h: s = h.read()
+                    if s:
+                        if json.loads(s).get('type') != 'error': return s
+                    break
+                time.sleep(.02)
+        except Exception: pass
+        finally:
+            for x in (n, r):
+                try: os.unlink(x)
+                except OSError: pass
+        return lento(self, codigo)
+    Q._run_js_runtime = roda
+
+def espera():
+    """Carrega tudo e aguarda os argumentos na entrada. Devolve None se o aplicativo fechar ou demorar demais."""
+    import json, select, yt_dlp
+    with yt_dlp.YoutubeDL({'quiet': True, 'no_warnings': True}) as y:
+        for n in ('Youtube', 'Instagram'): y.get_info_extractor(n)
+    if not select.select([sys.stdin], [], [], 900)[0]: return None
+    l = sys.stdin.readline(); return json.loads(l) if l.strip() else None
+
 def main(a):
     sys.path.insert(0, pasta())
+    if a == ['--ct-espera']:
+        a = espera()
+        if a is None: return 0
     if a == ['--ct-prepara']:
         import compileall
         compileall.compile_dir(sys.path[0], quiet=2); return 0
     if '--ct-url' in a:  # a busca guardada pode já ter sido apagada
         i = a.index('--load-info-json'); a = a[:i] + (a[i:i + 2] if os.path.exists(a[i + 1]) else ['--', a[-1]])
     import yt_dlp
+    if os.environ.get('CT_JS'): js_rapido()
     from yt_dlp.downloader.external import FFmpegFD
     falhou = []; orig = FFmpegFD._call_downloader
     def novo(self, tmp, info):

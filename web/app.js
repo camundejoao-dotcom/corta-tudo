@@ -28,7 +28,7 @@ const ask = (t, msg, yes) => new Promise(r => { let v = false; sheet(t, [el('p',
 function tab(n) { const ini = n === 'Editar'; $('#tEditar').hidden = !ini; const l = [$('#lIni'), $('#lBai')]; l[0] && l.forEach((b, i) => b.classList.toggle('on', ini === !i)); $('#tBaixar').hidden = $('#cab').hidden = ini; if (ini) { pausePrev(); renderProjects(); } }
 $('#bIni').append(ic('volta')); $('#bIni').onclick = () => tab('Editar'); $('#bAjustes').append(ic('ajustes'));
 const escolher = async abre => { const f = await B.call('pick', { accept: 'video/*', multi: true }); if (!f.length) return; await newFrom(f); if (abre && !$('#ed').hidden) { const b = [...document.querySelectorAll('#ed [data-n="' + abre + '"]')].find(b => b.offsetParent); if (b) b.click(); } };
-const irBaixar = () => { tab('Baixar'); if (!inp.value) inp.focus(); };
+const irBaixar = () => { tab('Baixar'); aquece(); if (!inp.value) inp.focus(); };
 $('#lado').append(el('div', { className: 'marca' }, el('span', {}, ic('tesoura')), 'Corta Tudo'), el('button', { className: 'cn', onclick: () => escolher() }, ic('mais'), 'Criar novo'), el('button', { id: 'lIni', onclick: () => tab('Editar') }, ic('casa'), 'Início'), el('button', { id: 'lBai', onclick: () => irBaixar() }, ic('link'), 'Baixar por link'), el('button', { onclick: () => ajustes() }, ic('ajustes'), 'Ajustes'));
 const pausePrev = () => document.querySelectorAll('#tBaixar video').forEach(v => v.pause());
 
@@ -36,7 +36,8 @@ const pausePrev = () => document.querySelectorAll('#tBaixar video').forEach(v =>
 const dl = Object.assign({ audio: false, ext: 'mp4', aext: 'mp3', res: 0, subs: '' }, LS.get('dl', {}));
 let info = null, url = '', trecho = null;
 const box = el('div', { hidden: true }), listBox = el('div', { className: 'card', hidden: true });
-const inp = el('input', { type: 'url', placeholder: 'Link do YouTube, Instagram…', 'aria-label': 'Link do vídeo', autocomplete: 'off', enterKeyHint: 'search', onkeydown: e => { if (e.key === 'Enter') find(); } });
+const inp = el('input', { type: 'url', placeholder: 'Link do YouTube, Instagram…', 'aria-label': 'Link do vídeo', autocomplete: 'off', enterKeyHint: 'search', onfocus: () => aquece(), onpaste: () => setTimeout(() => { if (C.findUrl(inp.value) && !bFind.disabled) find(); }), onkeydown: e => { if (e.key === 'Enter') find(); } });
+const aquece = () => { if (!B.web) B.call('aquece').catch(() => { }); };
 const bFind = el('button', { className: 'pri', style: 'min-height:48px;width:auto', onclick: () => find() }, 'Procurar');
 $('#tBaixar').append(el('h1', {}, 'Cole o link. Leve o vídeo.'), el('div', { className: 'card', style: 'padding:10px;gap:10px' }, inp, el('div', { className: 'row' }, el('button', { className: 'ol', onclick: async () => { try { const t = await B.call('clip'); const u = C.findUrl(t); if (!u) return toast('Não há link copiado.'); inp.value = u; find(); } catch (e) { inp.focus(); toast('Toque no campo e cole o link.'); } } }, 'Colar'), bFind)),
   el('p', { className: 'mu', id: 'dica' }), box, listBox);
@@ -47,7 +48,7 @@ async function find(u) {
   bFind.disabled = true; bFind.textContent = 'Procurando…'; box.hidden = true; trecho = null;
   const lento = setTimeout(() => { box.hidden = false; box.replaceChildren(el('p', { className: 'mu' }, B.web ? 'O servidor ainda está procurando…' : 'Ainda procurando. A primeira busca depois de instalar ou atualizar demora mais; as próximas são rápidas.')); }, 7000);
   try { info = await B.call('info', { url }); renderInfo(); } catch (e) { box.hidden = false; box.replaceChildren(erro(e)); }
-  clearTimeout(lento);
+  clearTimeout(lento); aquece();
   bFind.disabled = false; bFind.textContent = 'Procurar';
 }
 function erro(e) {

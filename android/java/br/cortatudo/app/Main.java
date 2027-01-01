@@ -38,7 +38,7 @@ public class Main extends Activity {
             at = new Atualiza(new File(getFilesDir(), "web"), p.versionCode, CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(p.signatures[0].toByteArray())).getPublicKey()); at.limpa(); File[] l = velhos(); if (l != null) for (File f : l) f.delete();
         } catch (Exception e) { at = null; }
         Instala.aviso = m -> evento("instala", JSONObject.quote(m)); pendente = getIntent(); abre();
-        ex.execute(() -> { try { Motor.prepara(); Motor.diaria(); } catch (Exception e) { evento("motor", JSONObject.quote(String.valueOf(e.getMessage()))); } });
+        ex.execute(() -> { try { Motor.prepara(); Motor.diaria(); Motor.reserva(); } catch (Exception e) { evento("motor", JSONObject.quote(String.valueOf(e.getMessage()))); } });
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); pendente = i; if (iniciado) compartilhado(); }
     @Override protected void onStart() { super.onStart(); visivel = true; if (at != null && System.currentTimeMillis() - visto > 3600000L) { visto = System.currentTimeMillis(); ex.execute(() -> { try { procura(); retoma(); } catch (Exception e) { visto = 0; } }); } }
@@ -96,6 +96,7 @@ public class Main extends Activity {
                 if (podeInstalar()) instala();
                 else ui.post(() -> { Motor.prefs().edit().putLong("querApk", System.currentTimeMillis()).commit(); try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException e) { Motor.prefs().edit().remove("querApk").apply(); evento("instala", JSONObject.quote("Libere “instalar apps desconhecidos” para o Corta Tudo nos ajustes do Android.")); } });
                 return null;
+            case "aquece": Motor.reserva(); return null;
             case "info": {
                 Motor.Saida s = Motor.roda("yt", Arrays.asList("-J", "--flat-playlist", "--no-playlist", "-I", "1:300", "--no-warnings", "--", a.getString("url")), null, null);
                 if (s.code != 0 || s.out.trim().isEmpty()) throw new IOException(Tarefas.erroYt(s.err)); JSONObject j = new JSONObject(s.out);

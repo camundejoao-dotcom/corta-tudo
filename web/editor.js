@@ -49,7 +49,7 @@
     const mk = () => ({ v: el('video', { playsInline: true, preload: 'auto', muted: false }), i: el('img', { alt: '', hidden: true }), src: null });
     lay = [mk(), mk()]; ovl = mk(); ovl.v.muted = true; mus = new Audio(); mus.loop = true; bg = el('canvas', { width: 54, height: 96, hidden: true });
     mv = el('div', { id: 'mv' }, bg, ...[...lay, ovl].flatMap(l => [l.v, l.i]), efx = el('div', { id: 'efx' })); fr = { d: el('div', { id: 'fr' }, mv), tx: [] };
-    [...lay, ovl].forEach(l => { l.v.onerror = () => l.src && proxy(l.src); l.v.onseeked = l.v.onloadeddata = () => { if (!play) paint(); }; });
+    [...lay, ovl].forEach(l => { l.v.onerror = () => l.src && proxy(l.src); l.v.onseeked = () => { chegou2(l.v); if (!play) paint(); }; l.v.onloadeddata = () => { if (!play) paint(); }; });
     const b = (i, n, f, c) => el('button', { className: 'ic ' + (c || ''), 'aria-label': n, title: n, onclick: f }, ic(i));
     const noSel = f => () => { const c = alvo(); if (c) f(c, p.clips.indexOf(c)); };
     ed.replaceChildren(
@@ -57,7 +57,7 @@
       el('aside', { id: 'pn', hidden: true }), el('aside', { id: 'pr', hidden: true }),
       el('div', { className: 'h' }, b('volta', 'Voltar', leaveEditor, 'so-mob'), name = el('button', { className: 'nome el', title: 'Mudar o nome', onclick: rename }, p.name), bU = b('desf', 'Desfazer', () => back(undo, redo)), bR = b('ref', 'Refazer', () => back(redo, undo)), el('span', { className: 'g' }), el('button', { className: 'go', onclick: exportar }, ic('sobe'), 'Exportar')),
       el('div', { id: 'stage' }, el('button', { className: 'prop so-pc', 'data-n': 'Proporção', onclick: menuProp }, ic('formato'), 'Proporção'), el('div', { id: 'pop', className: 'so-pc', role: 'menu', hidden: true }), el('div', { id: 'flut', className: 'so-pc', hidden: true }, b('zoom', 'Enquadrar', noClipe(c => enquadrar(c))), b('ajustes', 'Ajuste de cor', noClipe(c => ajustesCor(c))), b('espelho', 'Espelhar imagem', noSel(c => espelhar(c))), b('copiar', 'Duplicar trecho', noSel((c, i) => duplicar(c, i))), b('lixo', 'Apagar trecho', () => apagar())), el('div', { id: 'vazio', hidden: true }, el('button', { className: 'mais', 'aria-label': 'Clique para carregar', onclick: guard(async () => poeNoFim(await addFiles('video/*,image/*', true))) }, ic('mais')), el('b', {}, 'Clique para carregar'), el('span', { className: 'mu so-pc' }, 'Ou arraste e solte um arquivo aqui')), el('div', { id: 'cx' }, fr.d, cx = el('div', { id: 'alcas', hidden: true }, [0, 1, 2, 3].map(i => el('i', { className: 'q' + i, 'aria-hidden': 'true' })))), el('div', { id: 'props', className: 'so-pc' }, PROPS.map(bt))),
-      el('div', { id: 'ctl' }, ctE = el('div', { className: 'e so-pc' }, b('dividir', 'Dividir (S)', () => dividir()), b('lixo', 'Apagar (Delete)', () => apagar()), b('copiar', 'Duplicar', noSel((c, i) => duplicar(c, i))), b('espelho', 'Espelhar', noSel(c => espelhar(c))), b('zoom', 'Enquadrar', noClipe(c => enquadrar(c))), b('esq', 'Mover para antes', noSel((c, i) => i && move(i, -1))), b('dir', 'Mover para depois', noSel((c, i) => i < p.clips.length - 1 && move(i, 1)))),
+      el('div', { id: 'ctl' }, ctE = el('div', { className: 'e so-pc' }, b('dividir', 'Dividir (S)', () => dividir()), b('antes', 'Tirar antes do cursor (Q)', corta(false)), b('depois', 'Tirar depois do cursor (W)', corta(true)), b('lixo', 'Apagar (Delete)', () => apagar()), b('copiar', 'Duplicar', noSel((c, i) => duplicar(c, i))), b('espelho', 'Espelhar', noSel(c => espelhar(c))), b('zoom', 'Enquadrar', noClipe(c => enquadrar(c))), b('esq', 'Mover para antes', noSel((c, i) => i && move(i, -1))), b('dir', 'Mover para depois', noSel((c, i) => i < p.clips.length - 1 && move(i, 1)))),
         el('div', { className: 'm' }, bPlay = el('button', { className: 'tocar', 'aria-label': 'Tocar', onclick: () => play ? stop() : start() }, ic('play')), tm = el('span', { className: 'tm' })),
         el('div', { className: 'd' }, b('caber', 'Mostrar tudo', caber, 'so-pc'), b('menos', 'Afastar', () => zoom(Z / 1.5)), zr = el('input', { type: 'range', min: 0, max: 100, step: 1, className: 'so-pc', 'aria-label': 'Zoom da linha do tempo', oninput: e => zoom(zDe(+e.target.value)) }), b('mais', 'Aproximar', () => zoom(Z * 1.5)), b('tela', 'Tela cheia', telaCheia))),
       el('div', { id: 'tl' }, sc = el('div', { id: 'sc' }, inn = el('div', { id: 'in' }), ph = el('div', { id: 'ph', className: 'so-pc' }))), tb = el('div', { id: 'tb', className: 'so-mob' }));
@@ -68,6 +68,12 @@
     let q = 0; sc.onscroll = () => { if (!q) q = requestAnimationFrame(() => { q = 0; if (!ed.hidden && Math.abs(sc.scrollLeft - vis) > sc.clientWidth * .4) ver(); }); if (!mob() || play || performance.now() < scrolling) return; t = C.clamp(sc.scrollLeft / Z, 0, T()); seek(t, true); };
     sc.onpointerdown = () => { scrolling = 0; if (play && mob()) stop(); };
     sc.onwheel = e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(Z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); } else if (!mob() && !e.deltaX) { e.preventDefault(); sc.scrollLeft += e.deltaY; } };
+    /* dois dedos aproximam e afastam */
+    let pin = null; const dist = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    /* a fita é redesenhada durante o gesto: os avisos ficam no elemento tocado, que pode já ter saído da tela */
+    const pmv = e => { if (!pin || e.touches.length !== 2) return; if (e.cancelable) e.preventDefault(); pin.a = pin.z * dist(e) / pin.d; if (!pin.q) pin.q = requestAnimationFrame(() => { if (pin) { pin.q = 0; zoom(pin.a); } }); };
+    const pfim = e => { if (!pin || e.touches.length > 1) return; if (pin.a) zoom(pin.a); pin.n.forEach(n => { n.removeEventListener('touchmove', pmv); n.removeEventListener('touchend', pfim); n.removeEventListener('touchcancel', pfim); }); pin = null; };
+    sc.addEventListener('touchstart', e => { if (e.touches.length !== 2 || pin) return; if (play) stop(); e.preventDefault(); pin = { d: Math.max(20, dist(e)), z: Z, n: new Set([...e.touches].map(x => x.target)) }; pin.n.forEach(n => { n.addEventListener('touchmove', pmv, { passive: false }); n.addEventListener('touchend', pfim); n.addEventListener('touchcancel', pfim); }); }, { passive: false });
     fr.d.onclick = () => play ? stop() : start(); framing();
     if (ro) ro.disconnect(); ro = new ResizeObserver(() => { if (!ed.hidden) { layout(); ver(); seek(t); } }); ro.observe($('#stage'));
     Z = zCabe();
@@ -89,7 +95,9 @@
     [...cx.children].forEach(h => { h.onpointerdown = e => { const c = sel && sel.k === 'clip' && p.clips.find(c => c.id === sel.id); if (!c) return; e.stopPropagation(); e.preventDefault(); stop(); h.setPointerCapture(e.pointerId); const r = fr.d.getBoundingClientRect(), X = r.left + r.width / 2, Y = r.top + r.height / 2, d0 = Math.hypot(e.clientX - X, e.clientY - Y), z0 = c.zoom || 1; let m = false;
       h.onpointermove = v => { if (!m) { snap(); m = true; } c.zoom = C.clamp(z0 * Math.hypot(v.clientX - X, v.clientY - Y) / d0, 1, 3); over(); paint(); }; h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; if (m) { save(); if (aberto('Básico')) enquadrar(c); } }; }; });
   }
-  const dividir = () => edit(() => { C.split(p, t); });
+  const dividir = () => { const n = p.clips.length, h = C.at(p, t); if (!h) return toast('Coloque um vídeo primeiro.'); edit(() => { const i = C.split(p, t); if (p.clips.length > n) sel = { k: 'clip', id: p.clips[i].id }; }); if (p.clips.length === n) { undo.pop(); bU.disabled = !undo.length; toast('O corte já está aqui.'); } };
+  /* tira o que vem antes ou depois do cursor, dentro do trecho */
+  const corta = depois => () => { const h = C.at(p, t); if (!h) return; const a = h.T, b = h.T + C.len(h.clip), x = t; if (depois ? b - x < .1 : x - a < .1) return toast(depois ? 'O cursor está no fim do trecho.' : 'O cursor está no começo do trecho.'); edit(() => { depois ? C.removeRange(p, x, b) : C.removeRange(p, a, x); t = depois ? Math.max(0, x - .02) : a; }); };
   function apagar() {
     if (sel && sel.k === 'over') return edit(() => { p.over = p.over.filter(x => x.id !== sel.id); sel = null; });
     if (sel && sel.k === 'text') { if (aberto('Editar texto')) fecha1('e'); return edit(() => { p.texts = p.texts.filter(x => x.id !== sel.id); sel = null; }); }
@@ -111,20 +119,37 @@
     const lx = w > W ? (W - w) * x : (W - w) / 2, ly = h > H ? (H - h) * y : (H - h) / 2;
     e.style.cssText = `width:${w}px;height:${h}px;left:${lx}px;top:${ly + top}px;clip-path:inset(${Math.max(0, -ly)}px ${Math.max(0, o.flip ? -lx : w - W + lx)}px ${Math.max(0, h - H + ly)}px ${Math.max(0, o.flip ? w - W + lx : -lx)}px);${o.flip ? 'transform:scaleX(-1);' : ''}${C.css(o) ? 'filter:' + C.css(o) : ''}`;
   }
-  function load(l, id) { if (l.src === id && l.u === p.src[id]._u) return; const s = p.src[id]; l.src = id; l.u = s._u; if (!s._u) return; if (s.img) { l.i.src = s._u; l.v.removeAttribute('src'); } else { l.v.src = s._u; } }
-  const show = (l, on) => { const s = l.src && p.src[l.src]; l.v.hidden = !on || !s || s.img; l.i.hidden = !on || !s || !s.img; if (!on) l.v.pause(); };
+  function load(l, id) { if (l.src === id && l.u === p.src[id]._u) return; const s = p.src[id]; l.src = id; l.u = s._u; l.v._q = null; if (!s._u) return; if (s.img) { l.i.src = s._u; l.v.removeAttribute('src'); } else { l.v.src = s._u; } }
+  const show = (l, on) => { const s = l.src && p.src[l.src]; l.v.hidden = !s || s.img; l.v.classList.toggle('fora', !on); l.i.hidden = !on || !s || !s.img; if (!on) l.v.pause(); };
   let cur = 0, curClip = null;
-  function setVid(l, at, rate, vol) { const v = l.v; if (Math.abs(v.currentTime - at) > (play ? 0.25 : 0.02)) try { v.currentTime = at; } catch (e) { } v.playbackRate = rate; if (v.preservesPitch != null) v.preservesPitch = true; v.volume = Math.min(1, vol); v.muted = !vol; }
+  /* um salto de cada vez: pedir outro antes de o primeiro chegar descarta a imagem e a prévia congela ao arrastar */
+  let lat = .2; /* quanto este aparelho demora para saltar, medido o tempo todo */
+  function vai(v, at) { if (v.seeking) { v._q = at; return; } v._q = null; if (Math.abs(v.currentTime - at) > .004) try { v._t0 = performance.now(); v.currentTime = at; } catch (e) { } }
+  const chegou2 = v => { lat = lat * .7 + Math.min(1, (performance.now() - (v._t0 || performance.now())) / 1000) * .3; const q = v._q; v._q = null; if (q != null && Math.abs(q - v.currentTime) > .02) vai(v, q); };
+  function setVid(l, at, rate, vol) { const v = l.v; if (v.seeking || Math.abs(v.currentTime - at) > (play ? 0.25 : 0.02)) vai(v, at); v.playbackRate = rate; if (v.preservesPitch != null) v.preservesPitch = true; v.volume = Math.min(1, vol); v.muted = !vol; }
   const overAt = x => p.over.filter(o => x >= o.t && x < o.t + o.d).pop();
   function seek(x, fromScroll) {
     t = C.clamp(x, 0, T()); const h = C.at(p, t); if (!h) { [...lay, ovl].forEach(l => show(l, false)); bg.hidden = true; hud(); return; }
-    const other = lay[1 - cur]; if (curClip !== h.clip.id && other.next === h.clip.id) cur = 1 - cur;
+    const other = lay[1 - cur], ve = lay[cur].v;
+    /* trecho que só foi dividido continua no mesmo vídeo, sem emenda */
+    const segue = curClip !== h.clip.id && lay[cur].src === h.clip.src && !img(h.clip.src).img && !ve.seeking && Math.abs(ve.currentTime - h.s) < .1;
+    if (curClip !== h.clip.id && other.next === h.clip.id && !segue) cur = 1 - cur; lay[cur].next = null;
     curClip = h.clip.id; const l = lay[cur]; load(l, h.clip.src); show(l, true); show(lay[1 - cur], false);
     setVid(l, h.s, h.clip.speed, h.clip.vol); if (play && !img(h.clip.src).img) l.v.play().catch(() => { });
     preload(h.i + 1); over(); paint(); if (!fromScroll) follow(); hud(); music(true);
   }
-  function preload(i) { const c = p.clips[i], l = lay[1 - cur]; if (!c) { l.next = null; return; } l.next = c.id; load(l, c.src); if (!p.src[c.src].img) setVidIdle(l, c.a); }
-  const setVidIdle = (l, a) => { l.v.pause(); if (Math.abs(l.v.currentTime - a) > .02) try { l.v.currentTime = a; } catch (e) { } };
+  function preload(i) { const c = p.clips[i], l = lay[1 - cur]; if (!c) { l.next = null; return; } l.next = c.id; load(l, c.src); if (!p.src[c.src].img) { const falta = play ? Math.min(PRE, C.starts(p)[i] - t - lat * 1.5) : 0; l.roda = false; setVidIdle(l, Math.max(0, c.a - (falta > .12 ? falta : 0) * c.speed)); } }
+  /* o próximo trecho começa a rodar mudo um pouco antes do corte e acerta o passo; na hora é só trocar a imagem */
+  const PRE = .6;
+  function adianta(h, falta) {
+    const c = p.clips[h.i + 1], l = lay[1 - cur], v = l.v; if (!c || l.next !== c.id || p.src[c.src].img || falta > PRE || v.seeking || v.readyState < 2) return;
+    if (c.src === h.clip.src && Math.abs(c.a - h.clip.b) < .05) return;
+    const erro = (v.currentTime - c.a) / c.speed + falta; /* negativo: atrasado */
+    if (!l.roda) { if (erro > .06 || erro < -.3) return; l.roda = true; v.muted = true; v.playbackRate = c.speed; v.play().catch(() => { }); return; }
+    v.playbackRate = C.clamp(c.speed * (1 + C.clamp(-erro * 3, -.5, 1)), .1, 8);
+  }
+
+  const setVidIdle = (l, a) => { l.v.pause(); if (l.v.seeking || Math.abs(l.v.currentTime - a) > .02) vai(l.v, a); };
   function over() {
     const o = overAt(t), h = C.at(p, t), s = p.src[h.clip.src], m = o && (o.mode || 'cheia');
     if (o) { load(ovl, o.src); show(ovl, true); const os = p.src[o.src]; if (!os.img) { setVid(ovl, (o.a || 0) + t - o.t, 1, 0); play ? ovl.v.play().catch(() => { }) : ovl.v.pause(); }
@@ -162,13 +187,20 @@
     if (ateT && t >= ateT) { stop(); return; }
     const end = h.T + C.len(h.clip), stuck = l.v.ended && !s.img;
     if (t >= end - .015 || stuck) { if (h.i === p.clips.length - 1) { t = T(); stop(); return; } t = end + .001; seek(t); }
-    else { const o = overAt(t); if ((o && o.id) !== over._id) { over._id = o && o.id; over(); } paint(); follow(); hud(); }
+    else { adianta(h, end - t); const o = overAt(t); if ((o && o.id) !== over._id) { over._id = o && o.id; over(); } paint(); follow(); hud(); }
     requestAnimationFrame(tick);
   }
   /* arrastar na prévia muda o enquadramento do clipe selecionado */
   function framing() { let g = null; fr.d.onpointerdown = e => { if (!sel || sel.k !== 'clip') return; const c = p.clips.find(c => c.id === sel.id); if (!c) return; g = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, c, m: false }; fr.d.setPointerCapture(e.pointerId); }; fr.d.onpointermove = e => { if (!g) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.m && Math.hypot(dx, dy) < 6) return; if (!g.m) { snap(); g.m = true; } const s = p.src[g.c.src], k = (p.out.fit === 'corta' ? Math.max : Math.min)(FW * g.c.zoom / s.w, FH * g.c.zoom / s.h), ex = s.w * k - FW, ey = s.h * k - FH; if (ex > 1) g.c.x = C.clamp(g.cx - dx / ex, 0, 1); if (ey > 1) g.c.y = C.clamp(g.cy - dy / ey, 0, 1); over(); }; fr.d.onpointerup = fr.d.onpointercancel = () => { if (g && g.m) { save(); fr.d.addEventListener('click', e => e.stopImmediatePropagation(), { once: true, capture: true }); } g = null; }; }
 
   /* ---------- linha do tempo ---------- */
+  /* fita de quadros na proporção certa em qualquer zoom: cada quadro mostra o instante em que está */
+  const COL = 10, umQ = s => `url("${s._th}") 0 0/${COL * 100}% ${s._n / COL * 100}%`;
+  function fita(s, full, off, de, ate) {
+    const w = C.clamp((mob() ? 62 : 50) * s.w / s.h, 24, 110), out = [], R = s._n / COL;
+    for (let j = Math.floor((off + de) / w); j * w < off + ate && j * w < full; j++) { const k = C.clamp(Math.floor((j + .5) * w / full * s._n), 0, s._n - 1); out.push(el('i', { style: `left:${j * w - off}px;width:${w + .5}px;background:url("${s._th}") ${k % COL / (COL - 1) * 100}% ${R > 1 ? Math.floor(k / COL) / (R - 1) * 100 : 0}%/${COL * 100}% ${R * 100}%` })); }
+    return out;
+  }
   function draw() { velho = true; ver(); }
   function ver(rola) {
     if (!p || ed.hidden) return; if (velho) { capL = C.lines(p); velho = false; } bU.disabled = !undo.length; bR.disabled = !redo.length;
@@ -179,10 +211,10 @@
     out.push(el('button', { className: 'ic mudo', style: `left:${pad - 60}px`, 'aria-label': p.clips.some(c => c.vol) ? 'Tirar o som do vídeo' : 'Ligar o som do vídeo', onclick: () => edit(() => { const v = p.clips.some(c => c.vol) ? 0 : 1; p.clips.forEach(c => { c.vol = v; }); }) }, ic(p.clips.some(c => c.vol) ? 'som' : 'mudo')));
     p.clips.forEach((c, i) => {
       const s = p.src[c.src], L = C.len(c), w = Math.max(3, L * Z - 2), on = sel && sel.id === c.id; if (!on && !dentro(X(S[i]), X(S[i]) + w)) return;
-      const full = s.img ? w : s.dur / c.speed * Z, off = s.img ? 0 : c.a / c.speed * Z, bgx = u => u ? `background:url("${u}") -${off}px 0/${full}px 100% no-repeat` : '';
-      const e = el('div', { className: 'cl' + (on ? ' sel' : ''), style: `left:${X(S[i])}px;width:${w}px`, onclick: v => { if (e._m) { e._m = 0; return; } if (mob()) return pickSel(on ? null : { k: 'clip', id: c.id }); const x = (v.clientX - inn.getBoundingClientRect().left - pad) / Z; pickSel({ k: 'clip', id: c.id }); seek(x, true); } }, el('div', { className: 'th', style: s.img ? (s._u ? `background:url("${s._u}") 0/auto 100%` : '') : bgx(s._th) }), el('div', { className: 'wv', style: bgx(s._wv) }), w > 40 && el('small', {}, el('span', {}, s.name), el('span', {}, [C.fmt(L, 1), c.speed !== 1 && String(c.speed).replace('.', ',') + 'x', !c.vol && 'mudo'].filter(Boolean).join(' · '))));
+      const full = s.img ? w : s.dur / c.speed * Z, off = s.img ? 0 : c.a / c.speed * Z, x0 = X(S[i]), bgx = u => u ? `background:url("${u}") -${off}px 0/${full}px 100% no-repeat` : '';
+      const e = el('div', { className: 'cl' + (on ? ' sel' : ''), style: `left:${X(S[i])}px;width:${w}px`, onclick: v => { if (e._m) { e._m = 0; return; } if (mob()) return pickSel(on ? null : { k: 'clip', id: c.id }); const x = (v.clientX - inn.getBoundingClientRect().left - pad) / Z; pickSel({ k: 'clip', id: c.id }); seek(x, true); } }, el('div', { className: 'th', style: s.img && s._u ? `background:url("${s._u}") 0/auto 100%` : '' }, !s.img && s._th && fita(s, full, off, Math.max(0, va - x0), Math.min(w, vb - x0))), el('div', { className: 'wv', style: bgx(s._wv) }), w > 40 && el('small', {}, el('span', {}, s.name), el('span', {}, [C.fmt(L, 1), c.speed !== 1 && String(c.speed).replace('.', ',') + 'x', !c.vol && 'mudo'].filter(Boolean).join(' · '))));
       if (on && p.clips.length > 1) { e.style.touchAction = 'none'; drag(e, d => { e._d = d; e.style.transform = `translateX(${d * Z}px)`; }, () => { e._d = 0; }, () => { const m = S[i] + L / 2 + e._d; let k = 0; p.clips.forEach((o, j) => { if (j !== i && S[j] + C.len(o) / 2 < m) k++; }); if (k !== i) { const [z] = p.clips.splice(i, 1); p.clips.splice(k, 0, z); t = C.starts(p)[k]; } }); }
-      out.push(e); if (on) out.push(hd('clip', c, X(S[i]) - 14, 0), hd('clip', c, X(S[i] + L) - 14, 1));
+      e.dataset.i = i; out.push(e); if (on) out.push(hd('clip', c, X(S[i]) - 14, 0), hd('clip', c, X(S[i] + L) - 14, 1));
     });
     const bar = (o, k, cls, tx) => { const on = sel && sel.id === o.id, w = Math.max(14, o.d * Z); if (!on && !dentro(X(o.t), X(o.t) + w)) return; const b = el('div', { className: 'ovb ' + cls + (on ? ' sel' : ''), style: `left:${X(o.t)}px;width:${w}px`, onclick: () => { if (b._m) { b._m = 0; return; } pickSel(on ? null : { k, id: o.id }); if (!on && !mob()) k === 'text' ? texto(o) : modo(o); } }, k === 'text' && ic('texto'), tx); if (on) { b.style.touchAction = 'none'; drag(b, d => { o.t = C.clamp(b._o + d, 0, Math.max(0, tot - .1)); }, () => { b._o = o.t; }); out.push(hd(k, o, X(o.t) - 14, 0, cls), hd(k, o, X(o.t + o.d) - 14, 1, cls)); } out.push(b); };
     p.over.forEach(o => bar(o, 'over', 'o1', p.src[o.src].name)); p.texts.forEach(o => bar(o, 'text', 'o2', o.text));
@@ -194,12 +226,14 @@
   }
   function drag(e, mv, begin, fim) { e.onpointerdown = d => { d.stopPropagation(); d.preventDefault(); if (play) stop(); e.setPointerCapture(d.pointerId); const x0 = d.clientX; let m = false; begin && begin(); e.onpointermove = v => { const dx = v.clientX - x0; if (!m && Math.abs(dx) < 4) return; if (!m) { snap(); m = true; e._m = 1; } mv(dx / Z); if (e.classList.contains('ovb')) e.style.transform = `translateX(${dx}px)`; }; e.onpointerup = e.onpointercancel = () => { e.onpointermove = null; if (m) { if (fim) fim(); after(); } }; }; }
   function hd(k, o, x, end, cls) {
-    const h = el('div', { className: 'hd ' + (cls || ''), role: 'slider', 'aria-label': end ? 'Fim' : 'Início', style: `left:${x}px` }); let v0, base;
+    const h = el('div', { className: 'hd ' + (cls || ''), role: 'slider', 'aria-label': end ? 'Fim' : 'Início', style: `left:${x}px` }); let v0, base, b0;
     drag(h, d => {
       h.style.transform = `translateX(${d * Z}px)`;
-      if (k === 'clip') { const b = JSON.parse(base), i = b.clips.findIndex(c => c.id === o.id), c = b.clips[i]; C.setTrim(b, i, end ? null : c.a + d * c.speed, end ? c.b + d * c.speed : null); p.clips = b.clips; p.over = b.over; p.texts = b.texts; const n = p.clips[i], S = C.starts(p)[i], l = lay[cur]; tm.textContent = C.fmt(C.len(n), 1); if (l.src === n.src && !p.src[n.src].img) { const q = end ? n.b - .04 : n.a; if (!l.v.seeking) l.v.currentTime = q; } t = end ? S + C.len(n) - .02 : S; }
-      else { const s = p.src[o.src]; if (end) o.d = C.clamp(v0.d + d, .3, s && !s.img ? s.dur - (o.a || 0) : 600); else { let q = C.clamp(d, -v0.t, v0.d - .3); if (s && !s.img) { q = Math.max(q, -(v0.a || 0)); o.a = (v0.a || 0) + q; } o.t = v0.t + q; o.d = v0.d - q; } }
-    }, () => { v0 = Object.assign({}, o); base = leve(); });
+      if (k === 'clip') { const b = JSON.parse(base), i = b.clips.findIndex(c => c.id === o.id), c = b.clips[i]; C.setTrim(b, i, end ? null : c.a + d * c.speed, end ? c.b + d * c.speed : null); p.clips = b.clips; p.over = b.over; p.texts = b.texts; const n = p.clips[i], S = C.starts(p)[i], l = lay[cur]; tm.textContent = C.fmt(C.len(n), 1); if (l.src === n.src && !p.src[n.src].img) { const q = end ? n.b - .04 : n.a; vai(l.v, q); } t = end ? S + C.len(n) - .02 : S;
+        /* a borda acompanha o dedo e os trechos seguintes abrem ou fecham espaço */
+        const L0 = C.len(b0), dx = (C.len(n) - L0) * Z, e = inn.querySelector('.cl.sel'); if (e) { const w0 = Math.max(3, L0 * Z - 2); e.style.width = Math.max(3, w0 + dx) + 'px'; if (!end) { e.style.transform = `translateX(${-dx}px)`; e.firstChild.style.transform = `translateX(${dx}px)`; } else inn.querySelectorAll('.cl[data-i]').forEach(x => { if (+x.dataset.i > i) x.style.transform = `translateX(${dx}px)`; }); } h.style.transform = `translateX(${end ? dx : -dx}px)`; }
+      else { const s = p.src[o.src]; if (end) o.d = C.clamp(v0.d + d, .3, s && !s.img ? s.dur - (o.a || 0) : 600); else { let q = C.clamp(d, -v0.t, v0.d - .3); if (s && !s.img) { q = Math.max(q, -(v0.a || 0)); o.a = (v0.a || 0) + q; } o.t = v0.t + q; o.d = v0.d - q; } const e = inn.querySelector('.ovb.sel'); if (e) { e.style.width = Math.max(14, o.d * Z) + 'px'; e.style.transform = `translateX(${(o.t - v0.t) * Z}px)`; } h.style.transform = `translateX(${(end ? o.d - v0.d : o.t - v0.t) * Z}px)`; }
+    }, () => { v0 = Object.assign({}, o); base = leve(); b0 = Object.assign({}, o); });
     return h;
   }
 
@@ -208,9 +242,9 @@
   const selClip = () => sel && sel.k === 'clip' ? p.clips.findIndex(c => c.id === sel.id) : -1;
   function bar2() {
     const i = selClip(), o = sel && sel.k !== 'clip' && (p.over.find(o => o.id === sel.id) || p.texts.find(o => o.id === sel.id)), k = String(sel && sel.k), volta = tool('volta', 'Voltar', () => { fechaPn(); pickSel(null); }); let b;
-    if (i >= 0) { const c = p.clips[i]; b = [volta, tool('dividir', 'Dividir', dividir), tool('lixo', 'Apagar', apagar), tool('vel', 'Velocidade', () => vel(c)), tool('som', 'Áudio', () => volume(c)), tool('zoom', 'Básico', () => enquadrar(c)), tool('anim', 'Animação', () => animacao(c)), tool('ia', 'Efeitos', () => efeitos(c)), tool('filtro', 'Filtros', () => filtros(c)), tool('ajustes', 'Ajustes', () => ajustesCor(c)), tool('espelho', 'Espelhar', () => espelhar(c)), tool('copiar', 'Duplicar', () => duplicar(c, i)), tool('sil', 'Inteligente', melhorar), tool('esq', 'Antes', () => move(i, -1)), tool('dir', 'Depois', () => move(i, 1))]; b[13].disabled = !i; b[14].disabled = i === p.clips.length - 1; }
+    if (i >= 0) { const c = p.clips[i]; b = [volta, tool('dividir', 'Dividir', dividir), tool('antes', 'Tirar antes', corta(false)), tool('depois', 'Tirar depois', corta(true)), tool('lixo', 'Apagar', apagar), tool('vel', 'Velocidade', () => vel(c)), tool('som', 'Áudio', () => volume(c)), tool('zoom', 'Básico', () => enquadrar(c)), tool('anim', 'Animação', () => animacao(c)), tool('ia', 'Efeitos', () => efeitos(c)), tool('filtro', 'Filtros', () => filtros(c)), tool('ajustes', 'Ajustes', () => ajustesCor(c)), tool('espelho', 'Espelhar', () => espelhar(c)), tool('copiar', 'Duplicar', () => duplicar(c, i)), tool('sil', 'Inteligente', melhorar), tool('esq', 'Antes', () => move(i, -1)), tool('dir', 'Depois', () => move(i, 1))]; b[15].disabled = !i; b[16].disabled = i === p.clips.length - 1; }
     else if (o) b = [volta, sel.k === 'over' ? tool('formato', 'Posição', () => modo(o)) : tool('texto', 'Editar', () => texto(o)), tool('lixo', 'Apagar', apagar)];
-    else { if (tb.dataset.k === k && tb.children.length) { marca(); return; } b = TRILHO.map(bt); }
+    else { if (tb.dataset.k === k && tb.children.length) { marca(); return; } b = [tool('dividir', 'Dividir', dividir), ...TRILHO.map(bt)]; }
     const x = tb.dataset.k === k ? tb.scrollLeft : 0; tb.dataset.k = k; tb.replaceChildren(...b); tb.scrollLeft = x; marca();
   }
   const move = (i, d) => edit(() => { const [c] = p.clips.splice(i, 1); p.clips.splice(i + d, 0, c); t = C.starts(p)[i + d]; });
@@ -244,7 +278,7 @@
   let ateT = 0;
   const muda = (c, f) => edit(() => f(p.clips.find(x => x.id === c.id)));
   function filtros(c) {
-    const s = p.src[c.src], bgd = s.img ? s._u && `url("${s._u}") center/cover` : s._th && `url("${s._th}") 0 0/${s._n * 100}% 100%`;
+    const s = p.src[c.src], bgd = s.img ? s._u && `url("${s._u}") center/cover` : s._th && umQ(s);
     pn('Filtros', [el('div', { className: 'fil' }, Object.keys(C.FILTROS).map(k => el('button', { 'aria-pressed': String((c.fx || 'nenhum') === k), onclick: () => { muda(c, x => { x.fx = k === 'nenhum' ? undefined : k; }); refazSel(c, filtros)(); } }, el('div', { className: 'fo', style: (bgd ? 'background:' + bgd : 'background:linear-gradient(135deg,#e58b4a,#3b7ea1)') + ';filter:' + (C.css({ fx: k }) || 'none') }), C.FILTROS[k][0]))),
       el('button', { onclick: () => { edit(() => p.clips.forEach(x => { x.fx = c.fx; })); toast('Aplicado a todos os trechos.'); } }, 'Usar em todos os trechos'), el('button', { className: 'ol', onclick: () => ajustesCor(c) }, 'Ajustar brilho e cor')], refazSel(c, filtros));
   }
@@ -256,7 +290,7 @@
   /* ---------- efeitos e animação ---------- */
   const abas = (l, v, f) => chips(l, v, f, 'abas');
   const grade = (l, v, f, est) => el('div', { className: 'fil' }, l.map(([k, n]) => el('button', { 'aria-pressed': String(v === k), onclick: () => f(k) }, el('div', { className: 'fo', style: k === 'nenhum' ? '' : est(k) }, k === 'nenhum' && ic('proib')), n)));
-  const quadro = s => s.img ? s._u && `url("${s._u}") center/cover` : s._th && `url("${s._th}") 0 0/${s._n * 100}% 100%`;
+  const quadro = s => s.img ? s._u && `url("${s._u}") center/cover` : s._th && umQ(s);
   function efeitos(c) {
     const q = quadro(p.src[c.src]) || 'linear-gradient(135deg,#e58b4a,#3b7ea1)', g = grade(Object.keys(C.EFEITOS).map(k => [k, C.EFEITOS[k][0]]), c.efx || 'nenhum', k => { muda(c, x => { x.efx = k === 'nenhum' ? undefined : k; }); refazSel(c, efeitos)(); }, () => 'background:' + q);
     Object.keys(C.EFEITOS).forEach((k, i) => i && g.children[i].firstChild.append(el('div', { className: 'ef', style: C.EFEITOS[k][2](96, 96) })));
@@ -371,15 +405,15 @@
   /* no navegador o próprio vídeo dá os quadros: rápido até em arquivo de horas */
   async function tira(s, N, w) {
     const v = document.createElement('video'); v.muted = true; v.preload = 'auto'; const ev = n => new Promise((ok, no) => { const c = setTimeout(() => no(new Error('tempo')), 6000); v['on' + n] = () => { clearTimeout(c); ok(); }; v.onerror = () => { clearTimeout(c); no(new Error('formato')); }; });
-    try { const g = el('canvas', { width: w * N, height: 62 }), x = g.getContext('2d'), a = ev('loadeddata'); v.src = s._u; await a; for (let i = 0; i < N; i++) { const b = ev('seeked'); v.currentTime = Math.min(s.dur - .05, (i + .5) * s.dur / N); await b; x.drawImage(v, i * w, 0, w, 62); } return URL.createObjectURL(await new Promise(ok => g.toBlob(ok, 'image/jpeg', .7))); } finally { v.removeAttribute('src'); v.load(); }
+    try { const g = el('canvas', { width: w * COL, height: 62 * N / COL }), x = g.getContext('2d'), a = ev('loadeddata'); v.src = s._u; await a; for (let i = 0; i < N; i++) { const b = ev('seeked'); v.currentTime = Math.min(s.dur - .05, (i + .5) * s.dur / N); await b; x.drawImage(v, i % COL * w, Math.floor(i / COL) * 62, w, 62); } return URL.createObjectURL(await new Promise(ok => g.toBlob(ok, 'image/jpeg', .7))); } finally { v.removeAttribute('src'); v.load(); }
   }
   async function thumbs(id) {
     const s = p.src[id], q = p; if (s.img || s._th || thumbsOn.has(s.path)) return; thumbsOn.add(s.path);
     try {
-      const N = Math.round(C.clamp(s.dur / 2, 6, 40)), f = B.info.tmp + '/th-' + id, w = C.clamp(Math.round(62 * s.w / s.h), 30, 120);
+      const N = C.clamp(Math.ceil(s.dur / 15) * COL, COL, B.web ? 40 : 120), f = B.info.tmp + '/th-' + id, w = C.clamp(Math.round(62 * s.w / s.h), 30, 120);
       s._n = N; const pronto = () => { const x = p && p.src[id]; if (!x) return; x._th = s._th; x._wv = s._wv; x._n = N; ver(); if (aberto('Mídia')) midia(); };
-      if (s.video) { if (B.web) s._th = await tira(s, N, w).catch(() => null); if (!s._th && (!B.web || s.dur < 300)) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', ...(s.dur > 60 ? ['-skip_frame', 'nokey'] : []), '-i', s.path, '-an', '-vf', `fps=${(N / s.dur).toFixed(5)}:round=up,scale=${w}:62,tile=${N}x1`, '-frames:v', '1', '-q:v', '5', f + '.jpg'] }); s._th = await B.call('url', { path: f + '.jpg', gen: true }); } pronto(); }
-      if (s.audio && (!B.web || s.dur < 900)) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-filter_complex', '[0:a:0]aformat=channel_layouts=mono,showwavespic=s=1600x60:colors=#7fe0d8', '-frames:v', '1', f + '.png'] }); s._wv = await B.call('url', { path: f + '.png', gen: true }); pronto(); }
+      if (s.video) { if (B.web) s._th = await tira(s, N, w).catch(() => null); if (!s._th && (!B.web || s.dur < 300)) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', ...(s.dur > 60 ? ['-skip_frame', 'nokey'] : []), '-i', s.path, '-an', '-vf', `fps=${(N / s.dur).toFixed(5)}:round=up,scale=${w}:62,tile=${COL}x${N / COL}`, '-frames:v', '1', '-q:v', '5', f + '.jpg'] }); s._th = await B.call('url', { path: f + '.jpg', gen: true }); } pronto(); }
+      if (s.audio && (!B.web || s.dur < 900)) { await B.call('run', { bin: 'ff', args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-filter_complex', `[0:a:0]aformat=channel_layouts=mono,showwavespic=s=${Math.round(C.clamp(s.dur * 20, 1600, 6000))}x60:colors=#7fe0d8`, '-frames:v', '1', f + '.png'] }); s._wv = await B.call('url', { path: f + '.png', gen: true }); pronto(); }
     } catch (e) { } finally { thumbsOn.delete(s.path); }
   }
   /* imagem do projeto na página inicial */
@@ -414,7 +448,7 @@
     } catch (e) { if (e.message === 'cancelado') { closeSheet(); toast('Exportação cancelada.'); } else sheet('Não exportou', [el('p', {}, 'O vídeo não ficou pronto. O projeto continua salvo.'), el('p', { className: 'mu', style: 'overflow-wrap:anywhere;user-select:text;-webkit-user-select:text' }, e.message.slice(-500))]); }
     finally { B.call('del', { path: base }).catch(() => { }); }
   }
-  addEventListener('keydown', e => { if (ed.hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === ' ') { e.preventDefault(); play ? stop() : start(); } else if (k === 's' && !e.ctrlKey) dividir(); else if (k === 'escape') { if (sel) pickSel(null); else fecha1('d') || fecha1('e'); } else if ((k === 'delete' || k === 'backspace') && sel) apagar(); else if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.shiftKey ? back(redo, undo) : back(undo, redo); } else if (k === 'arrowleft') seek(t - (e.shiftKey ? 1 : .1)); else if (k === 'arrowright') seek(t + (e.shiftKey ? 1 : .1)); });
+  addEventListener('keydown', e => { if (ed.hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === ' ') { e.preventDefault(); play ? stop() : start(); } else if (k === 's' && !e.ctrlKey) dividir(); else if (k === 'q') corta(false)(); else if (k === 'w' && !e.ctrlKey) corta(true)(); else if (k === 'escape') { if (sel) pickSel(null); else fecha1('d') || fecha1('e'); } else if ((k === 'delete' || k === 'backspace') && sel) apagar(); else if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.shiftKey ? back(redo, undo) : back(undo, redo); } else if (k === 'arrowleft') seek(t - (e.shiftKey ? 1 : .1)); else if (k === 'arrowright') seek(t + (e.shiftKey ? 1 : .1)); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && !ed.hidden) { stop(); save(true); } });
   /* um erro inesperado não pode custar o trabalho: guarda na hora */
   const guarda = () => { if (p && !ed.hidden) save(true); }; addEventListener('error', guarda); addEventListener('unhandledrejection', guarda); addEventListener('pagehide', guarda);

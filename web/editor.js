@@ -473,14 +473,16 @@
   const px = new Set();
   /* o chip às vezes recusa um vídeo bom (ocupado por outro app, por exemplo): tenta abrir de novo antes de converter */
   async function proxy(id, l) {
-    const s = p.src[id], q = p; if (!s || s.img || !s._u || l.u !== s._u) return; const er = l.v.error && l.v.error.message || '';
-    if (!(s._f > 1)) { s._f = (s._f || 0) + 1; await new Promise(ok => setTimeout(ok, 500 * s._f)); if (p === q && l.src === id) { l.src = null; seek(t); } return; }
-    if (px.has(id)) return; px.add(id); const diz = n => toast('Este aparelho não conseguiu tocar o vídeo. Preparando uma prévia: ' + n + '%', 9e4); diz(0);
+    const s = p.src[id], q = p; if (!s || s.img || !s._u || l.u !== s._u) return; const m = l.v.error && (l.v.error.message || 'erro ' + l.v.error.code) || '', er = (m.match(/[A-Z][A-Z_]{7,}/) || [m.slice(0, 40)])[0], ja = Date.now();
+    /* só conta falhas seguidas: um engasgo isolado no meio da edição não é motivo para converter */
+    if (ja - (s._fq || 0) > 15000) s._f = 0; s._fq = ja;
+    if (!(s._f > 2)) { s._f = (s._f || 0) + 1; await new Promise(ok => setTimeout(ok, 400 * s._f)); if (p === q && l.src === id) { l.src = null; seek(t); } return; }
+    if (px.has(id)) return; px.add(id); const av = el('div', { className: 'previa', role: 'status' }), diz = n => { av.textContent = 'Preparando prévia: ' + n + '%' + (er ? ' · ' + er : ''); }; diz(0); $('#stage').append(av); toast('O vídeo parou de tocar. O app está fazendo uma cópia leve só para a edição. Isso acontece uma vez por vídeo.', 6000);
     try {
       const f = s.path + '.previa.mp4';
-      await runJob('Prévia', [{ bin: 'ff', label: 'Preparando a prévia', dur: s.dur, w: 1, args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale='if(gt(iw,ih),-2,480)':'if(gt(iw,ih),480,-2)',format=yuv420p", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-g', '30', '-c:a', 'aac', f] }], null, j => j.state === 'run' && p === q && diz(Math.floor(j.p * 100)));
+      await runJob('Prévia', [{ bin: 'ff', label: 'Preparando a prévia', dur: s.dur, w: 1, args: ['-hide_banner', '-nostdin', '-y', '-skip_loop_filter', 'nokey', '-i', s.path, '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale='if(gt(iw,ih),-2,480)':'if(gt(iw,ih),480,-2)',format=yuv420p", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-g', '30', '-c:a', 'aac', f] }], null, j => j.state === 'run' && p === q && diz(Math.floor(j.p * 100)));
       const u = await B.call('url', { path: f, gen: true }); s.previa = f; if (p !== q) return; (p.src[id] || s)._u = u; (p.src[id] || s).previa = f; save(); seek(t); toast('Prévia pronta. A exportação usa o vídeo original.');
-    } catch (e) { toast('Sem prévia para este vídeo, mas dá para exportar. ' + er.slice(0, 90), 8000); }
+    } catch (e) { toast('Sem prévia para este vídeo, mas dá para exportar. ' + er, 8000); } finally { av.remove(); }
   }
 
   /* ---------- exportar ---------- */

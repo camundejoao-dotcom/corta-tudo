@@ -6,7 +6,7 @@
 
   window.openEditor = async q => {
     p = q; t = 0; sel = null; undo = []; redo = []; play = false; for (const k in PN) Object.assign(PN[k], { T: '', F: null, R: null }); ed.classList.remove('pe'); pausePrev(); $('#home').hidden = true; ed.hidden = false; build(); if (!mob()) midia();
-    for (const id in p.src) { try { p.src[id]._u = await B.call('url', { path: p.src[id].path }); } catch (e) { toast('O arquivo “' + p.src[id].name + '” não está mais no aparelho.', 6000); } }
+    for (const id in p.src) { try { const s = p.src[id]; s._f = 0; s._u = s.previa && await B.call('url', { path: s.previa, gen: true }).catch(() => null) || await B.call('url', { path: s.path }); } catch (e) { toast('O arquivo “' + p.src[id].name + '” não está mais no aparelho.', 6000); } }
     layout(); draw(); seek(0); await Promise.all(Object.keys(p.src).map(thumbs)); capa(q);
   };
   window.leaveEditor = () => { if (ed.hidden) return; stop(); closeSheet(); fechaPn(); save(true); [...lay, ovl].forEach(l => { l.v.removeAttribute('src'); l.v.load(); }); mus.pause(); ed.hidden = true; $('#home').hidden = false; tab('Editar'); };
@@ -49,7 +49,7 @@
     const mk = () => ({ v: el('video', { playsInline: true, preload: 'auto', muted: false }), i: el('img', { alt: '', hidden: true }), src: null });
     lay = [mk(), mk()]; ovl = mk(); ovl.v.muted = true; mus = new Audio(); mus.loop = true; bg = el('canvas', { width: 54, height: 96, hidden: true });
     mv = el('div', { id: 'mv' }, bg, ...[...lay, ovl].flatMap(l => [l.v, l.i]), efx = el('div', { id: 'efx' })); fr = { d: el('div', { id: 'fr' }, mv, gx = el('div', { id: 'gx', className: 'guia', hidden: true }), gy = el('div', { id: 'gy', className: 'guia', hidden: true })), tx: [] };
-    [...lay, ovl].forEach(l => { l.v.onerror = () => l.src && proxy(l.src); l.v.onseeked = () => { chegou2(l.v); if (!play) paint(); }; l.v.onloadeddata = () => { if (!play) paint(); }; });
+    [...lay, ovl].forEach(l => { l.v.onerror = () => l.src && proxy(l.src, l); l.v.onseeked = () => { chegou2(l.v); if (!play) paint(); }; l.v.onloadeddata = () => { if (!play) paint(); }; });
     const b = (i, n, f, c) => el('button', { className: 'ic ' + (c || ''), 'aria-label': n, title: n, onclick: f }, ic(i));
     const noSel = f => () => { const c = alvo(); if (c) f(c, p.clips.indexOf(c)); };
     ed.replaceChildren(
@@ -471,7 +471,17 @@
     } catch (e) { }
   }
   const px = new Set();
-  async function proxy(id) { const s = p.src[id]; if (!s || s.img || !s._u || px.has(id)) return; px.add(id); toast('Este aparelho não toca esse formato. Preparando uma prévia…', 8000); try { const f = s.path + '.previa.mp4'; await runJob('Prévia', [{ bin: 'ff', label: 'Preparando a prévia', dur: s.dur, w: 1, args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=-2:480,format=yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-g', '30', '-c:a', 'aac', f] }]); s._u = await B.call('url', { path: f, gen: true }); seek(t); } catch (e) { toast('Sem prévia para este vídeo, mas dá para exportar.'); } }
+  /* o chip às vezes recusa um vídeo bom (ocupado por outro app, por exemplo): tenta abrir de novo antes de converter */
+  async function proxy(id, l) {
+    const s = p.src[id], q = p; if (!s || s.img || !s._u || l.u !== s._u) return; const er = l.v.error && l.v.error.message || '';
+    if (!(s._f > 1)) { s._f = (s._f || 0) + 1; await new Promise(ok => setTimeout(ok, 500 * s._f)); if (p === q && l.src === id) { l.src = null; seek(t); } return; }
+    if (px.has(id)) return; px.add(id); const diz = n => toast('Este aparelho não conseguiu tocar o vídeo. Preparando uma prévia: ' + n + '%', 9e4); diz(0);
+    try {
+      const f = s.path + '.previa.mp4';
+      await runJob('Prévia', [{ bin: 'ff', label: 'Preparando a prévia', dur: s.dur, w: 1, args: ['-hide_banner', '-nostdin', '-y', '-i', s.path, '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale='if(gt(iw,ih),-2,480)':'if(gt(iw,ih),480,-2)',format=yuv420p", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-g', '30', '-c:a', 'aac', f] }], null, j => j.state === 'run' && p === q && diz(Math.floor(j.p * 100)));
+      const u = await B.call('url', { path: f, gen: true }); s.previa = f; if (p !== q) return; (p.src[id] || s)._u = u; (p.src[id] || s).previa = f; save(); seek(t); toast('Prévia pronta. A exportação usa o vídeo original.');
+    } catch (e) { toast('Sem prévia para este vídeo, mas dá para exportar. ' + er.slice(0, 90), 8000); }
+  }
 
   /* ---------- exportar ---------- */
   function exportar() {

@@ -399,7 +399,7 @@
       const ext = sec ? 'mp4' : o.ext; /* o ct.py acerta o começo do trecho e troca o formato no fim */
       if (ext === 'webm') a.push('-f', 'bv*[ext=webm]+ba[ext=webm]/bv*+ba/b', '-S', res, '--merge-output-format', 'webm/mkv', '--recode-video', 'webm');
       else a.push('-f', 'bv*+ba/b', '-S', res + (ext === 'mkv' ? '' : ',vcodec:h264,acodec:m4a'), '--merge-output-format', ext, '--remux-video', ext);
-      if (sec) a.push('--ct-corte', o.ext === 'mkv' ? 'mkv' : 'mp4');
+      if (sec && !o.edit) a.push('--ct-corte', o.ext === 'mkv' ? 'mkv' : 'mp4');
       if (o.subs) a.push('--write-subs', '--write-auto-subs', '--sub-langs', o.subs, '--embed-subs', '--ignore-errors');
     }
     if (o.arq) a.push('--load-info-json', o.arq, '--ct-url', o.url); /* quem escolhe é o ct.py */ else a.push('--', o.url);

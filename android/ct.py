@@ -134,17 +134,26 @@ def acerta(bin, f, ext):
         tem = sonda('-show_format', f)['format']; dur = float(tem['duration'])
         pk = [(float(p['pts_time']), 'K' in p['flags']) for p in sonda('-select_streams', 'v:0', '-show_entries', 'packet=pts_time,flags', '-read_intervals', '%+40', f).get('packets', []) if 'pts_time' in p]
         if not pk: return 1
-        limpo = min(t for t, _ in pk) > -.03; ks = [t for t, c in pk if c and t > .03]; k = ks[0] if ks else None; k2 = ks[1] if len(ks) > 1 else dur
+        limpo = min(t for t, _ in pk) > -.03; ks = [t for t, c in pk if c and t > .03]
         if limpo and ext == 'mp4': return 0
         if limpo: r = subprocess.call(B + ['-i', f, '-map', '0', '-c', 'copy', out]); return r or troca()
-        if v['codec_name'] == 'h264' and v.get('pix_fmt') == 'yuv420p' and k and k < dur - .1:
+        k = None
+        if v['codec_name'] == 'h264' and v.get('pix_fmt') == 'yuv420p':
+            # só dá para colar num quadro IDR: nos outros (GOP aberto) a imagem seguinte ainda depende do que veio antes
+            l = subprocess.run([ff, '-v', 'error', '-nostdin', '-copyts', '-i', f, '-t', '40', '-map', '0:v:0', '-c', 'copy', '-bsf:v', 'filter_units=pass_types=5', '-f', 'framecrc', '-'], capture_output=True, text=True).stdout.splitlines()
+            tb = next((x.split()[-1].split('/') for x in l if x.startswith('#tb 0')), None)
+            idr = [int(x.split(',')[2]) * int(tb[0]) / int(tb[1]) for x in l if x[:1] == '0'] if tb else []
+            k = next((t for t in ks if any(abs(t - i) < .002 for i in idr)), None); k2 = next((t for t in ks if k and t > k), dur)
+        if k and k < dur - .1:
             num, den = map(int, v['r_frame_rate'].split('/')); q = den / num
-            r = subprocess.call(B + ['-i', f, '-map', '0:v:0', '-t', f'{k - q / 2:.6f}', *X, '-profile:v', {'Constrained Baseline': 'baseline', 'Baseline': 'baseline', 'Main': 'main'}.get(v.get('profile'), 'high'), *(['-bf', '0'] if not v.get('has_b_frames') else ['-bf', '2', '-b_strategy', '0', '-x264-params', 'b-pyramid=' + ('none' if v['has_b_frames'] == 1 else 'normal')]), *(['-level:v', str(v['level'] / 10)] if v.get('level', 0) > 9 else []), '-refs', str(min(5, max(1, int(v.get('refs') or 1)))), '-fps_mode', 'passthrough', '-muxdelay', '0', '-muxpreload', '0', cab])
-            r = r or subprocess.call(B + ['-ss', f'{k + min(.5, (k2 - k) / 2):.6f}', '-i', f, '-map', '0:v:0', '-c', 'copy', '-muxdelay', '0', '-muxpreload', '0', cauda])
+            r = subprocess.call(B + ['-i', f, '-map', '0:v:0', '-t', f'{k - q / 2:.6f}', *X, '-profile:v', {'Constrained Baseline': 'baseline', 'Baseline': 'baseline', 'Main': 'main'}.get(v.get('profile'), 'high'), *(['-bf', '0'] if not v.get('has_b_frames') else ['-bf', '2', '-b_strategy', '0', '-x264-params', 'b-pyramid=' + ('none' if v['has_b_frames'] == 1 else 'normal')]), *(['-level:v', str(v['level'] / 10)] if v.get('level', 0) > 9 else []), '-refs', '4', '-fps_mode', 'passthrough', '-muxdelay', '0', '-muxpreload', '0', cab])
+            r = r or subprocess.call(B + ['-ss', f'{k + min(.5, (k2 - k) / 2):.6f}', '-i', f, '-map', '0:v:0', '-c', 'copy', '-bsf:v', 'h264_mp4toannexb,dump_extra=freq=keyframe', '-muxdelay', '0', '-muxpreload', '0', cauda])
             if not r:
                 with open(lista, 'w') as h: h.write(f"ffconcat version 1.0\nfile '{os.path.basename(cab)}'\nduration {k:.6f}\nfile '{os.path.basename(cauda)}'\n")
                 r = subprocess.call(B + ['-f', 'concat', '-safe', '0', '-i', lista, '-i', f, '-map', '0:v:0', '-map', '1:a?', '-map', '1:s?', '-c', 'copy', *fim, out])
-            if not r and abs(float(sonda('-show_format', out)['format']['duration']) - dur) < .3: return troca()
+            # confere a emenda e um salto para depois dela antes de entregar
+            limpa = lambda a, t: not subprocess.run([ff, '-v', 'error', '-nostdin', '-ss', f'{max(0, a):.3f}', '-i', out, '-t', str(t), '-map', '0:v:0', '-f', 'null', '-'], capture_output=True).stderr.strip()
+            if not r and abs(float(sonda('-show_format', out)['format']['duration']) - dur) < .3 and limpa(k - .5, 1.5) and limpa((k + k2) / 2 + k2 - k, .5): return troca()
         print('[ct] recodificando o trecho', file=sys.stderr, flush=True)
         r = subprocess.call(B + ['-i', f, '-map', '0:v:0', '-map', '0:a?', *X, '-c:a', 'copy', *fim, out]); return r or troca()
     finally:

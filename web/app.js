@@ -102,7 +102,7 @@ function download(edit) { start({ url: info.webpage_url || url, title: info.titl
 async function start(it, cut, edit) {
   if (cut && it.info && it.info.duration && cut[0] < .3 && cut[1] > it.info.duration - .6) cut = null;
   const id = C.uid(), audio = dl.audio && !edit, dir = (edit ? B.info.media : B.info.tmp) + '/' + id;
-  const o = { dir, url: it.url, audio, ext: audio ? dl.aext : edit ? 'mp4' : dl.ext, res: edit ? Math.min(dl.res || 1080, 1080) : dl.res, subs: edit || audio ? '' : dl.subs, arq: it.info && it.info._arq, a: cut ? cut[0] : null, b: cut ? cut[1] : null };
+  const o = { dir, edit, url: it.url, audio, ext: audio ? dl.aext : edit ? 'mp4' : dl.ext, res: edit ? Math.min(dl.res || 1080, 1080) : dl.res, subs: edit || audio ? '' : dl.subs, arq: it.info && it.info._arq, a: cut ? cut[0] : null, b: cut ? cut[1] : null };
   const meta = { k: 'dl', edit, dir, title: it.title || 'Vídeo', ext: o.ext, a: o.a };
   const steps = B.web ? B.webSteps(o, it.info) : [{ bin: 'yt', args: C.ytArgs(o), label: 'Baixando', w: 10, dur: cut ? cut[1] - cut[0] : 0 }];
   if (!edit) steps.push({ bin: 'save', from: dir, kind: audio ? 'audio' : 'video', label: 'Salvando', w: .3, limpa: true });
@@ -137,7 +137,7 @@ let vezIni = 0;
 async function renderProjects() {
   const vez = ++vezIni, ps = (await B.call('projects')).sort((a, b) => b.at - a.at), m = $('#tEditar'), fundo = e => p => { if (p && p.thumb) (/^data:/.test(p.thumb) ? Promise.resolve(p.thumb) : B.call('url', { path: p.thumb })).then(u => { e.style.backgroundImage = 'url("' + u + '")'; e.replaceChildren(...[...e.children].filter(x => x.tagName !== 'svg')); }).catch(() => { }); return e; };
   if (vez !== vezIni) return;
-  const apagar = p => el('button', { className: 'rd ap', 'aria-label': 'Apagar ' + p.name, onclick: async () => { if (await ask('Apagar este corte?', 'O projeto “' + p.name + '” e as cópias dos vídeos usados nele saem do aplicativo. O que você já exportou continua salvo.', 'Apagar')) { await B.call('delProject', { id: p.id, paths: Object.values(p.src).flatMap(s => [s.path, s.path + '.capa.jpg']) }); renderProjects(); } } }, ic('lixo'));
+  const apagar = p => el('button', { className: 'rd ap', 'aria-label': 'Apagar ' + p.name, onclick: async () => { if (await ask('Apagar este corte?', 'O projeto “' + p.name + '” e as cópias dos vídeos usados nele saem do aplicativo. O que você já exportou continua salvo.', 'Apagar')) { await B.call('delProject', { id: p.id, paths: Object.values(p.src).flatMap(s => [s.path, s.path + '.capa.jpg', s.path + '.previa.mp4']) }); renderProjects(); } } }, ic('lixo'));
   const cartao = (i, cor, n, d, f) => el('button', { className: 'rec', onclick: f }, el('span', { className: 'bo', style: 'background:' + cor }, ic(i)), el('b', {}, n), el('small', {}, d));
   m.replaceChildren(el('div', { className: 'tp' }, el('b', {}, 'Corta Tudo'), el('button', { className: 'rd', 'aria-label': 'Ajustes', onclick: ajustes }, ic('ajustes'))),
     el('button', { className: 'novo', onclick: () => escolher() }, el('span', {}, ic('mais')), el('b', {}, 'Criar novo')),

@@ -25,7 +25,7 @@
   function newProject(name) {
     return {
       v: 1, id: uid(), name: name || 'Novo corte', at: Date.now(), src: {}, clips: [], over: [], texts: [], music: null,
-      cap: { on: true, style: 'destaque', font: 'Montserrat', size: 1, y: 0.74, color: '#ffffff', hl: '#ffd60a', words: 4, upper: false },
+      cap: { on: true, style: 'destaque', font: 'Montserrat', size: 1, x: 0.5, y: 0.74, color: '#ffffff', hl: '#ffd60a', words: 4, upper: false },
       out: { ratio: '9:16', fit: 'corta', res: 1080, fps: 30, trans: 'seco', norm: true, denoise: false, hw: false }
     };
   }
@@ -211,6 +211,8 @@
   const bgr = h => '&H' + h.slice(5, 7) + h.slice(3, 5) + h.slice(1, 3) + '&';
   const bgrA = (h, a) => '&H' + a + h.slice(5, 7) + h.slice(3, 5) + h.slice(1, 3);
   const esc = s => s.replace(/\\/g, '⧵').replace(/\{/g, '(').replace(/\}/g, ')').replace(/\n/g, '\\N');
+  /* perto da borda o texto quebra antes, para nunca sair da tela (fração da largura) */
+  const larg = o => { const x = o.x == null ? .5 : o.x; return Math.min(.86, Math.max(.24, 2 * Math.min(x, 1 - x) - .04)); };
   const capPx = (p, H, W) => Math.round(Math.min(H, W * 1.25) * (p.cap.style === 'uma' ? 0.095 : 0.062) * p.cap.size);
   const txtPx = (o, H, W) => Math.round(Math.min(H, W * 1.25) * 0.058 * (o.size || 1));
 
@@ -220,8 +222,9 @@
     const px = capPx(p, H, W), styles = [
       st('Cap', px, F.k, c.font, c.color, r3(px * 0.09), '#000000', '00', 1, r3(px * 0.03)),
       st('Fundo', px, F.k, c.font, c.color, r3(px * 0.22), '#000000', '00', 3, 0)];
-    const pos = `{\\an5\\pos(${Math.round(W / 2)},${Math.round(H * c.y)})}`, up = s => c.upper ? s.toLocaleUpperCase('pt-BR') : s;
-    const add = (a, b, s, t, l) => { if (b - a > 0.005) ev.push(`Dialogue: ${l || 0},${assT(a)},${assT(b)},${s},,0,0,0,,${t}`); };
+    const mg = o => Math.round(W * (1 - larg(o)) / 2);
+    const pos = `{\\an5\\pos(${Math.round(W * (c.x == null ? .5 : c.x))},${Math.round(H * c.y)})}`, up = s => c.upper ? s.toLocaleUpperCase('pt-BR') : s;
+    let m = mg(c); const add = (a, b, s, t, l) => { if (b - a > 0.005) ev.push(`Dialogue: ${l || 0},${assT(a)},${assT(b)},${s},,${m},${m},0,,${t}`); };
     if (c.on) for (const l of lines(p)) {
       const ws = l.w.map(w => esc(up(w.t)));
       if (c.style === 'classica') add(l.s, l.e, 'Cap', pos + ws.join(' '));
@@ -236,9 +239,9 @@
     p.texts.forEach((o, i) => {
       const f = FONTS[o.font] || FONTS.Montserrat, tp = txtPx(o, H, W), n = 'T' + i;
       styles.push(o.box ? st(n, tp, f.k, o.font || 'Montserrat', o.color || '#111111', r3(tp * 0.28), o.bg || '#ffffff', '00', 3, 0) : st(n, tp, f.k, o.font || 'Montserrat', o.color || '#ffffff', r3(tp * 0.09), '#000000', '00', 1, r3(tp * 0.03)));
-      add(o.t, o.t + o.d, n, `{\\an5\\pos(${Math.round(W / 2)},${Math.round(H * o.y)})}` + esc(o.text), 1);
+      m = mg(o); add(o.t, o.t + o.d, n, `{\\an5\\pos(${Math.round(W * (o.x == null ? .5 : o.x))},${Math.round(H * o.y)})}` + esc(o.text), 1);
     });
-    return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join('\n')}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`;
+    return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 1\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join('\n')}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join('\n')}\n`;
   }
 
   /* ---------- filtros: a mesma conta no CSS da prévia e no FFmpeg ---------- */
@@ -420,6 +423,6 @@
     return { dur: img ? 0 : r3(+F.duration || +(v && v.duration) || +(a && a.duration) || 0), w, h, fps: d ? n / d : 30, audio: !!a, img, video: !!v, codec: v && v.codec_name };
   }
 
-  const api = { uid, clamp, fmt, parseTime, newProject, mkClip, len, total, starts, at, split, insertAt, removeClip, removeRange, setTrim, setSpeed, chop, ripple, parseSilence, silenceCuts, applyCuts, parseWhisper, snapWords, usedRanges, mergeWords, lines, editLine, addCues, parseCues, FILTROS, EFEITOS, ANIM, anim, css, srt, ass, FONTS, capPx, txtPx, ratioOf, dims, segments, render, only, ytArgs, findUrl, previewUrl, probe, MIN };
+  const api = { uid, clamp, fmt, parseTime, newProject, mkClip, len, total, starts, at, split, insertAt, removeClip, removeRange, setTrim, setSpeed, chop, ripple, parseSilence, silenceCuts, applyCuts, parseWhisper, snapWords, usedRanges, mergeWords, lines, editLine, addCues, parseCues, FILTROS, EFEITOS, ANIM, anim, css, srt, ass, FONTS, larg, capPx, txtPx, ratioOf, dims, segments, render, only, ytArgs, findUrl, previewUrl, probe, MIN };
   if (typeof module !== 'undefined') module.exports = api; else root.C = api;
 })(this);
